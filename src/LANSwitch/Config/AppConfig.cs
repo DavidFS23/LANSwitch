@@ -15,7 +15,6 @@ public sealed class AppConfig
     public string? PairAGuid { get; set; }
     public string? PairBGuid { get; set; }
     public ThemeMode Theme { get; set; } = ThemeMode.System;
-    public bool MiddleClickToggle { get; set; } = true;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {

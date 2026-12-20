@@ -1,11 +1,16 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.Runtime.InteropServices;
 using LANSwitch.Services;
 
 namespace LANSwitch.UI;
 
 public sealed class DuoPopupForm : Form
 {
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
     private const int PopupWidthDip = 392;
     private const int MaxDrawerRows = 6;
     private const int DrawerRowHeightDip = 30;
@@ -21,8 +26,10 @@ public sealed class DuoPopupForm : Form
     private bool _statusIsError;
     private int _drawerScroll;
 
+    private readonly ToolTip _toolTip = new() { InitialDelay = 350, ReshowDelay = 150, AutoPopDelay = 4000 };
     private HitTarget _hover = HitTarget.None;
     private Rectangle _settingsRect;
+    private Rectangle _exitRect;
     private Rectangle _elevateRect;
     private Rectangle _cardARect;
     private Rectangle _cardBRect;
@@ -43,11 +50,13 @@ public sealed class DuoPopupForm : Form
     public event Action? SwapRequested;
     public event Action? SettingsRequested;
     public event Action? ElevateRequested;
+    public event Action? ExitRequested;
 
     private enum HitTarget
     {
         None,
         Settings,
+        Exit,
         Elevate,
         CardA,
         CardB,
@@ -188,6 +197,7 @@ public sealed class DuoPopupForm : Form
         {
             Show();
         }
+        SetForegroundWindow(Handle);
         Activate();
         BringToFront();
         Invalidate();
@@ -225,6 +235,14 @@ public sealed class DuoPopupForm : Form
         {
             _hover = target;
             Cursor = target != HitTarget.None ? Cursors.Hand : Cursors.Default;
+            string tip = target switch
+            {
+                HitTarget.Settings => "Configuración",
+                HitTarget.Exit => "Cerrar LANSwitch",
+                HitTarget.Swap => "Conmutar adaptador",
+                _ => string.Empty
+            };
+            _toolTip.SetToolTip(this, tip);
             Invalidate();
         }
     }
@@ -236,6 +254,7 @@ public sealed class DuoPopupForm : Form
         {
             _hover = HitTarget.None;
             Cursor = Cursors.Default;
+            _toolTip.SetToolTip(this, string.Empty);
             Invalidate();
         }
     }
@@ -258,6 +277,9 @@ public sealed class DuoPopupForm : Form
         {
             case HitTarget.Settings:
                 SettingsRequested?.Invoke();
+                break;
+            case HitTarget.Exit:
+                ExitRequested?.Invoke();
                 break;
             case HitTarget.Elevate:
                 ElevateRequested?.Invoke();
@@ -286,6 +308,7 @@ public sealed class DuoPopupForm : Form
     private HitTarget HitTest(Point pt)
     {
         if (_settingsRect.Contains(pt)) return HitTarget.Settings;
+        if (_exitRect.Contains(pt)) return HitTarget.Exit;
         if (!_isElevated && _elevateRect.Contains(pt)) return HitTarget.Elevate;
         if (_swapRect.Contains(pt)) return HitTarget.Swap;
         if (_cardARect.Contains(pt)) return HitTarget.CardA;
@@ -317,9 +340,11 @@ public sealed class DuoPopupForm : Form
         int y = pad;
         int w = S(PopupWidthDip);
 
-        // Header row (no "1 clic · v0.1", clean gear button on right)
+        // Header row: Settings gear + Power exit button on right (Option #01)
         int headerH = S(26);
-        _settingsRect = new Rectangle(w - pad - S(26), y, S(26), S(26));
+        int btnSz = S(26);
+        _exitRect = new Rectangle(w - pad - btnSz, y, btnSz, btnSz);
+        _settingsRect = new Rectangle(_exitRect.Left - S(4) - btnSz, y, btnSz, btnSz);
         y += headerH + S(10);
 
         // Optional elevation banner when launched without admin privileges
@@ -446,7 +471,7 @@ public sealed class DuoPopupForm : Form
         int iconY = pad + (S(26) - iconSize) / 2;
         DrawMiniYLogo(g, new RectangleF(pad, iconY, iconSize, iconSize));
 
-        var titleRect = new Rectangle(pad + iconSize + S(8), pad, Width - pad * 2 - iconSize - S(40), S(26));
+        var titleRect = new Rectangle(pad + iconSize + S(8), pad, _settingsRect.Left - (pad + iconSize + S(16)), S(26));
         TextRenderer.DrawText(
             g,
             "LANSwitch",
@@ -455,7 +480,7 @@ public sealed class DuoPopupForm : Form
             _palette.Foreground,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
 
-        // Clean settings gear button (top-right)
+        // Clean settings gear button
         if (_hover == HitTarget.Settings)
         {
             using var path = RoundedRect(_settingsRect, S(6));
@@ -463,6 +488,21 @@ public sealed class DuoPopupForm : Form
             g.FillPath(bg, path);
         }
         DrawGearIcon(g, _settingsRect, _hover == HitTarget.Settings ? _palette.Foreground : _palette.Muted);
+
+        // Power / Exit application button (Option #01)
+        bool exitHover = _hover == HitTarget.Exit;
+        Color danger = _palette.IsDark ? Color.FromArgb(248, 113, 113) : Color.FromArgb(220, 38, 38);
+        if (exitHover)
+        {
+            Color dangerBg = _palette.IsDark ? Color.FromArgb(42, 248, 113, 113) : Color.FromArgb(28, 220, 38, 38);
+            Color dangerBorder = _palette.IsDark ? Color.FromArgb(115, 248, 113, 113) : Color.FromArgb(95, 220, 38, 38);
+            using var path = RoundedRect(_exitRect, S(6));
+            using var bg = new SolidBrush(dangerBg);
+            using var pen = new Pen(dangerBorder, 1f);
+            g.FillPath(bg, path);
+            g.DrawPath(pen, path);
+        }
+        DrawPowerIcon(g, _exitRect, exitHover ? danger : _palette.Muted);
     }
 
     private void DrawElevationBanner(Graphics g, Rectangle rect)
@@ -833,6 +873,21 @@ public sealed class DuoPopupForm : Form
         g.DrawEllipse(pen, cx - inner * 1.9f, cy - inner * 1.9f, inner * 3.8f, inner * 3.8f);
     }
 
+    private static void DrawPowerIcon(Graphics g, Rectangle rect, Color color)
+    {
+        float cx = rect.X + rect.Width / 2f;
+        float cy = rect.Y + rect.Height / 2f;
+        float r = rect.Width * 0.25f;
+
+        using var pen = new Pen(color, Math.Max(1.4f, rect.Width * 0.068f))
+        {
+            StartCap = LineCap.Round,
+            EndCap = LineCap.Round
+        };
+        g.DrawArc(pen, cx - r, cy - r + rect.Height * 0.02f, r * 2f, r * 2f, -52f, 284f);
+        g.DrawLine(pen, cx, cy - r - rect.Height * 0.05f, cx, cy - rect.Height * 0.02f);
+    }
+
     private static void DrawLockIcon(Graphics g, RectangleF r, Color color)
     {
         float w = Math.Max(1.2f, r.Width * 0.11f);
@@ -866,6 +921,7 @@ public sealed class DuoPopupForm : Form
     {
         if (disposing)
         {
+            _toolTip.Dispose();
             _titleFont?.Dispose();
             _cardNameFont?.Dispose();
             _cardSubFont?.Dispose();

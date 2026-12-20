@@ -1,5 +1,4 @@
 using System.Net.NetworkInformation;
-using System.Runtime.InteropServices;
 using LANSwitch.Config;
 using LANSwitch.Services;
 using Microsoft.Win32;
@@ -8,24 +7,10 @@ namespace LANSwitch.UI;
 
 public sealed class TrayAppContext : ApplicationContext
 {
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetForegroundWindow(IntPtr hWnd);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
-
-    private const uint WM_NULL = 0x0000;
-
     private readonly AppConfig _config;
     private readonly NetworkService _networkService = new();
     private readonly IconProvider _icons = new();
     private readonly NotifyIcon _notifyIcon;
-    private readonly ContextMenuStrip _menu;
-    private readonly ThemedMenuRenderer _menuRenderer;
-    private readonly ToolStripMenuItem _quickSwapMenuItem;
-    private readonly ToolStripMenuItem _elevateMenuItem;
     private readonly DuoPopupForm _popup;
     private readonly SynchronizationContext _uiContext;
     private readonly System.Windows.Forms.Timer _refreshDebounceTimer;
@@ -35,6 +20,7 @@ public sealed class TrayAppContext : ApplicationContext
     private NetworkAdapterInfo? _pairA;
     private NetworkAdapterInfo? _pairB;
     private bool _isSwitching;
+    private int _switchGeneration;
     private string _statusMessage = string.Empty;
     private bool _statusIsError;
     private int _postSwitchTicks;
@@ -51,56 +37,8 @@ public sealed class TrayAppContext : ApplicationContext
         _popup.SwapRequested += () => _ = SwapActiveAdapterAsync();
         _popup.SettingsRequested += OpenSettings;
         _popup.ElevateRequested += RestartElevated;
+        _popup.ExitRequested += ExitApplication;
 
-        _menuRenderer = new ThemedMenuRenderer(_palette);
-        _menu = new ContextMenuStrip
-        {
-            ShowImageMargin = false,
-            ShowCheckMargin = false,
-            Padding = new Padding(0, 4, 0, 4),
-            Renderer = _menuRenderer,
-            BackColor = _palette.WindowBg,
-            ForeColor = _palette.Foreground,
-            Font = new Font("Segoe UI", 9.25f, FontStyle.Regular, GraphicsUnit.Point)
-        };
-        _menu.HandleCreated += (_, _) => ThemeHelper.ApplyWindowChrome(_menu.Handle, _palette.IsDark);
-
-        _quickSwapMenuItem = new ToolStripMenuItem("Cambiar adaptador", null, (_, _) => _ = SwapActiveAdapterAsync())
-        {
-            Font = new Font(_menu.Font, FontStyle.Bold),
-            Padding = new Padding(10, 4, 14, 4)
-        };
-        var openItem = new ToolStripMenuItem("Abrir LANSwitch", null, (_, _) => ShowPopup())
-        {
-            Padding = new Padding(10, 4, 14, 4)
-        };
-        var settingsItem = new ToolStripMenuItem("Configuración…", null, (_, _) => OpenSettings())
-        {
-            Padding = new Padding(10, 4, 14, 4)
-        };
-        _elevateMenuItem = new ToolStripMenuItem("Reiniciar como administrador", null, (_, _) => RestartElevated())
-        {
-            Visible = !ElevationHelper.IsElevated,
-            Padding = new Padding(10, 4, 14, 4)
-        };
-        var exitItem = new ToolStripMenuItem("Salir", null, (_, _) => ExitApplication())
-        {
-            Padding = new Padding(10, 4, 14, 4)
-        };
-
-        _menu.Items.AddRange(new ToolStripItem[]
-        {
-            _quickSwapMenuItem,
-            new ToolStripSeparator(),
-            openItem,
-            settingsItem,
-            _elevateMenuItem,
-            new ToolStripSeparator(),
-            exitItem
-        });
-
-        // Do not bind ContextMenuStrip directly: we position it manually inside WorkingArea
-        // so Windows 11 never clips the bottom item behind the taskbar.
         _notifyIcon = new NotifyIcon
         {
             Text = "LANSwitch",
@@ -108,7 +46,6 @@ public sealed class TrayAppContext : ApplicationContext
             Visible = true
         };
         _notifyIcon.MouseClick += OnTrayMouseClick;
-        _notifyIcon.MouseUp += OnTrayMouseUp;
 
         // One-shot debounce timer for event-driven network updates (zero idle CPU).
         _refreshDebounceTimer = new System.Windows.Forms.Timer { Interval = 550 };
@@ -169,6 +106,12 @@ public sealed class TrayAppContext : ApplicationContext
     {
         if (e.Button == MouseButtons.Left)
         {
+            // Left click toggles directly between Adapter A and Adapter B in 1 click.
+            _ = SwapActiveAdapterAsync();
+        }
+        else if (e.Button == MouseButtons.Right)
+        {
+            // Right click opens/closes the main LANSwitch window.
             if (_popup.Visible)
             {
                 _popup.Hide();
@@ -178,68 +121,6 @@ public sealed class TrayAppContext : ApplicationContext
                 ShowPopup();
             }
         }
-        else if (e.Button == MouseButtons.Middle && _config.MiddleClickToggle)
-        {
-            _ = SwapActiveAdapterAsync();
-        }
-    }
-
-    private void OnTrayMouseUp(object? sender, MouseEventArgs e)
-    {
-        if (e.Button != MouseButtons.Right) return;
-        ShowContextMenuNearTray();
-    }
-
-    private void ShowContextMenuNearTray()
-    {
-        _elevateMenuItem.Visible = !ElevationHelper.IsElevated;
-        ApplyMenuTheme();
-
-        // Ensure menu handle and layout exist before measuring height so nothing clips on first open.
-        _ = _menu.Handle;
-        _menu.PerformLayout();
-        Size pref = _menu.GetPreferredSize(Size.Empty);
-        float scale = _popup.DeviceDpi / 96f;
-        int minWidth = (int)Math.Round(180 * scale);
-        int margin = (int)Math.Round(10 * scale);
-        if (pref.Width < minWidth) pref.Width = minWidth;
-
-        Point cursor = Cursor.Position;
-        var wa = Screen.FromPoint(cursor).WorkingArea;
-
-        int x = Math.Clamp(cursor.X - pref.Width / 2, wa.Left + margin, wa.Right - pref.Width - margin);
-        int y = cursor.Y + pref.Height + margin > wa.Bottom
-            ? wa.Bottom - pref.Height - margin
-            : Math.Max(wa.Top + margin, cursor.Y);
-
-        // Ensure proper foreground ownership so clicking outside dismisses the menu reliably.
-        IntPtr owner = _popup.Handle;
-        SetForegroundWindow(owner);
-        _menu.Show(new Point(x, y), ToolStripDropDownDirection.BelowRight);
-
-        // Post-show safety clamp using actual rendered bounds (handles DPI/taskbar height changes).
-        int clampedX = Math.Clamp(_menu.Left, wa.Left + margin, wa.Right - _menu.Width - margin);
-        int clampedY = _menu.Bottom > wa.Bottom - margin
-            ? wa.Bottom - _menu.Height - margin
-            : Math.Max(wa.Top + margin, _menu.Top);
-        if (clampedX != _menu.Left || clampedY != _menu.Top)
-        {
-            _menu.Location = new Point(clampedX, clampedY);
-        }
-
-        PostMessage(owner, WM_NULL, IntPtr.Zero, IntPtr.Zero);
-    }
-
-    private void ApplyMenuTheme()
-    {
-        _menuRenderer.UpdatePalette(_palette);
-        _menu.BackColor = _palette.WindowBg;
-        _menu.ForeColor = _palette.Foreground;
-        if (_menu.IsHandleCreated)
-        {
-            ThemeHelper.ApplyWindowChrome(_menu.Handle, _palette.IsDark);
-        }
-        _menu.Invalidate();
     }
 
     private void ShowPopup()
@@ -266,7 +147,6 @@ public sealed class TrayAppContext : ApplicationContext
             {
                 _palette = ThemeHelper.GetPalette(ThemeHelper.ResolveDark(_config.Theme));
                 _popup.ApplyTheme(_palette);
-                ApplyMenuTheme();
                 UpdateTrayVisuals();
             }, null);
         }
@@ -294,14 +174,6 @@ public sealed class TrayAppContext : ApplicationContext
         var others = _adapters
             .Where(a => !MatchesGuid(a, _pairA?.Guid) && !MatchesGuid(a, _pairB?.Guid))
             .ToList();
-
-        _elevateMenuItem.Visible = !ElevationHelper.IsElevated;
-
-        var swapTarget = GetSwapTarget();
-        _quickSwapMenuItem.Text = swapTarget is not null
-            ? $"Cambiar a {swapTarget.Name}"
-            : "Cambiar adaptador";
-        _quickSwapMenuItem.Enabled = !_isSwitching && _pairA is not null && _pairB is not null;
 
         _popup.UpdateState(_pairA, _pairB, others, _isSwitching, _statusMessage, _statusIsError);
         UpdateTrayVisuals();
@@ -403,19 +275,23 @@ public sealed class TrayAppContext : ApplicationContext
             return;
         }
 
+        int generation = ++_switchGeneration;
         _isSwitching = true;
         _statusIsError = false;
         _statusMessage = $"Preparando cambio a {target.Name}…";
         ResolvePairAndUpdateUI();
 
+        // Guard against late async Progress<T> callbacks arriving after the switch already completed.
         var progress = new Progress<string>(msg =>
         {
+            if (!_isSwitching || generation != _switchGeneration) return;
             _statusMessage = msg;
             ResolvePairAndUpdateUI();
         });
 
         SwitchResult result = await _networkService.SwitchExclusiveAsync(target, other, progress);
 
+        _switchGeneration++;
         _isSwitching = false;
         if (result.Outcome == SwitchOutcome.Success)
         {
@@ -446,7 +322,6 @@ public sealed class TrayAppContext : ApplicationContext
                 _config.PairAGuid = dlg.SelectedPairAGuid;
                 _config.PairBGuid = dlg.SelectedPairBGuid;
                 _config.Theme = dlg.SelectedTheme;
-                _config.MiddleClickToggle = dlg.MiddleClickToggle;
                 _config.Save();
 
                 if (dlg.AutoStartChanged)
@@ -460,7 +335,6 @@ public sealed class TrayAppContext : ApplicationContext
 
                 _palette = ThemeHelper.GetPalette(ThemeHelper.ResolveDark(_config.Theme));
                 _popup.ApplyTheme(_palette);
-                ApplyMenuTheme();
                 _statusMessage = string.Empty;
                 _statusIsError = false;
                 ResolvePairAndUpdateUI();
@@ -515,7 +389,6 @@ public sealed class TrayAppContext : ApplicationContext
             _postSwitchTimer.Dispose();
             _popup.Dispose();
             _notifyIcon.Dispose();
-            _menu.Dispose();
             _icons.Dispose();
         }
         base.Dispose(disposing);

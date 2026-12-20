@@ -19,7 +19,6 @@ public sealed class SettingsForm : Form
     private string? _pairAGuid;
     private string? _pairBGuid;
     private ThemeMode _themeMode;
-    private bool _middleClick;
     private bool _autoStart;
     private string _validationError = string.Empty;
 
@@ -37,8 +36,6 @@ public sealed class SettingsForm : Form
     private Rectangle _segAutoRect;
     private Rectangle _segDarkRect;
     private Rectangle _segLightRect;
-    private Rectangle _rowMidClickRect;
-    private Rectangle _switchMidClickRect;
     private Rectangle _rowAutoStartRect;
     private Rectangle _switchAutoStartRect;
     private Rectangle _cancelRect;
@@ -57,7 +54,6 @@ public sealed class SettingsForm : Form
     public string? SelectedPairAGuid => _pairAGuid;
     public string? SelectedPairBGuid => _pairBGuid;
     public ThemeMode SelectedTheme => _themeMode;
-    public bool MiddleClickToggle => _middleClick;
     public bool AutoStartRequested => _autoStart;
     public bool AutoStartChanged => _autoStart != _initialAutoStart;
 
@@ -70,7 +66,6 @@ public sealed class SettingsForm : Form
         SegAuto,
         SegDark,
         SegLight,
-        RowMidClick,
         RowAutoStart,
         Cancel,
         Save
@@ -87,11 +82,10 @@ public sealed class SettingsForm : Form
         _pairAGuid = config.PairAGuid;
         _pairBGuid = config.PairBGuid;
         _themeMode = config.Theme;
-        _middleClick = config.MiddleClickToggle;
         _isElevated = ElevationHelper.IsElevated;
         _initialAutoStart = ElevationHelper.IsAutoStartEnabled();
         _autoStart = _initialAutoStart;
-        _versionText = $"LANSwitch v{Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.5"}";
+        _versionText = $"LANSwitch v{Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.6"}";
 
         Text = "Configuración — LANSwitch";
         Icon = appIcon;
@@ -185,7 +179,7 @@ public sealed class SettingsForm : Form
         y += pairCardH + S(12);
 
         // Card 2: Preferencias
-        int prefsCardH = cardPad + S(18) + S(10) + S(34) + S(14) + S(34) + S(6) + S(34) + cardPad;
+        int prefsCardH = cardPad + S(18) + S(10) + S(34) + S(14) + S(34) + cardPad;
         _prefsCardRect = new Rectangle(pad, y, w - pad * 2, prefsCardH);
 
         int prefY = y + cardPad + S(18) + S(10);
@@ -201,10 +195,6 @@ public sealed class SettingsForm : Form
         prefY += S(34) + S(14);
         int swW = S(40);
         int swH = S(22);
-        _rowMidClickRect = new Rectangle(pad + cardPad, prefY, cardInnerW, S(34));
-        _switchMidClickRect = new Rectangle(_rowMidClickRect.Right - swW, prefY + (S(34) - swH) / 2, swW, swH);
-
-        prefY += S(34) + S(6);
         _rowAutoStartRect = new Rectangle(pad + cardPad, prefY, cardInnerW, S(34));
         _switchAutoStartRect = new Rectangle(_rowAutoStartRect.Right - swW, prefY + (S(34) - swH) / 2, swW, swH);
 
@@ -317,10 +307,6 @@ public sealed class SettingsForm : Form
             case HitTarget.SegLight:
                 PreviewTheme(ThemeMode.Light);
                 break;
-            case HitTarget.RowMidClick:
-                _middleClick = !_middleClick;
-                Invalidate(_rowMidClickRect);
-                break;
             case HitTarget.RowAutoStart:
                 if (_isElevated)
                 {
@@ -429,7 +415,6 @@ public sealed class SettingsForm : Form
         if (_segAutoRect.Contains(pt)) return HitTarget.SegAuto;
         if (_segDarkRect.Contains(pt)) return HitTarget.SegDark;
         if (_segLightRect.Contains(pt)) return HitTarget.SegLight;
-        if (_rowMidClickRect.Contains(pt)) return HitTarget.RowMidClick;
         if (_isElevated && _rowAutoStartRect.Contains(pt)) return HitTarget.RowAutoStart;
         if (_cancelRect.Contains(pt)) return HitTarget.Cancel;
         if (_saveRect.Contains(pt)) return HitTarget.Save;
@@ -496,20 +481,10 @@ public sealed class SettingsForm : Form
 
         DrawSegmentedTheme(g);
 
-        // Toggle rows
-        DrawToggleRow(
-            g,
-            _rowMidClickRect,
-            _switchMidClickRect,
-            "Clic central para conmutar directo",
-            _middleClick,
-            enabled: true,
-            hovered: _hover == HitTarget.RowMidClick);
-
         using (var div = new Pen(_palette.Divider, 1f))
         {
-            int dy = _rowMidClickRect.Bottom + S(3);
-            g.DrawLine(div, _rowMidClickRect.Left, dy, _rowMidClickRect.Right, dy);
+            int dy = _segTrackRect.Bottom + S(7);
+            g.DrawLine(div, _rowAutoStartRect.Left, dy, _rowAutoStartRect.Right, dy);
         }
 
         string autoLabel = _isElevated
