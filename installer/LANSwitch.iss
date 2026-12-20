@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.0.6"
+  #define AppVersion "0.0.7"
 #endif
 
 #ifndef PublishDir
@@ -60,7 +60,8 @@ Name: "{autoprograms}\LANSwitch"; Filename: "{app}\LANSwitch.exe"; IconFilename:
 Name: "{autodesktop}\LANSwitch"; Filename: "{app}\LANSwitch.exe"; IconFilename: "{app}\LANSwitch.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "schtasks.exe"; Parameters: "/Create /TN ""LANSwitch"" /TR ""\""{app}\LANSwitch.exe\"""" /SC ONLOGON /RL HIGHEST /F"; Flags: runhidden waituntilterminated; Tasks: autostart
+Filename: "{app}\LANSwitch.exe"; Parameters: "--register-task-onlogon"; Flags: runhidden waituntilterminated; Tasks: autostart
+Filename: "{app}\LANSwitch.exe"; Parameters: "--register-task-manual"; Flags: runhidden waituntilterminated; Tasks: not autostart
 Filename: "{app}\LANSwitch.exe"; Parameters: "--show"; Description: "Iniciar LANSwitch"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]

@@ -1,3 +1,4 @@
+using LANSwitch.Services;
 using LANSwitch.UI;
 
 namespace LANSwitch;
@@ -10,8 +11,21 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        // Installer maintenance commands (run elevated during setup, then exit immediately).
+        if (args.Any(a => string.Equals(a, "--register-task-onlogon", StringComparison.OrdinalIgnoreCase)))
+        {
+            ElevationHelper.RegisterTask(autoStartOnLogon: true);
+            return;
+        }
+        if (args.Any(a => string.Equals(a, "--register-task-manual", StringComparison.OrdinalIgnoreCase)))
+        {
+            ElevationHelper.RegisterTask(autoStartOnLogon: false);
+            return;
+        }
+
         bool showOnStart = args.Any(a => string.Equals(a, "--show", StringComparison.OrdinalIgnoreCase));
         bool afterElevate = args.Any(a => string.Equals(a, "--after-elevate", StringComparison.OrdinalIgnoreCase));
+        bool fromTask = args.Any(a => string.Equals(a, "--from-task", StringComparison.OrdinalIgnoreCase));
 
         Mutex? mutex = null;
         bool createdNew = false;
@@ -47,13 +61,31 @@ internal static class Program
             return;
         }
 
+        // If launched manually as standard user and the pre-authorized elevated task exists
+        // for this exact executable, hand off to it so opening LANSwitch never prompts UAC again.
+        if (!ElevationHelper.IsElevated && !fromTask && !afterElevate)
+        {
+            mutex.ReleaseMutex();
+            mutex.Dispose();
+            if (ElevationHelper.TryStartViaScheduledTask())
+            {
+                return;
+            }
+            mutex = new Mutex(initiallyOwned: true, MutexName, out createdNew);
+            if (!createdNew)
+            {
+                mutex.Dispose();
+                SignalExistingInstance();
+                return;
+            }
+        }
+
         using (mutex)
         {
             EventWaitHandle? showEvent = null;
             RegisteredWaitHandle? waitRegistration = null;
 
             ApplicationConfiguration.Initialize();
-            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
 
             using var context = new TrayAppContext(showOnStart);
 
