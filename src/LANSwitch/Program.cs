@@ -1,0 +1,104 @@
+using LANSwitch.UI;
+
+namespace LANSwitch;
+
+internal static class Program
+{
+    private const string MutexName = @"Local\LANSwitch_SingleInstance";
+    private const string ShowEventName = @"Local\LANSwitch_ShowPopup";
+
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        bool showOnStart = args.Any(a => string.Equals(a, "--show", StringComparison.OrdinalIgnoreCase));
+        bool afterElevate = args.Any(a => string.Equals(a, "--after-elevate", StringComparison.OrdinalIgnoreCase));
+
+        Mutex? mutex = null;
+        bool createdNew = false;
+
+        // When relaunching elevated, give the previous instance a moment to release the mutex.
+        int attempts = afterElevate ? 15 : 1;
+        for (int i = 0; i < attempts; i++)
+        {
+            try
+            {
+                mutex = new Mutex(initiallyOwned: true, MutexName, out createdNew);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // An elevated instance already owns the mutex in this session.
+                SignalExistingInstance();
+                return;
+            }
+
+            if (createdNew) break;
+            mutex.Dispose();
+            mutex = null;
+
+            if (i < attempts - 1)
+            {
+                Thread.Sleep(150);
+            }
+        }
+
+        if (!createdNew || mutex is null)
+        {
+            SignalExistingInstance();
+            return;
+        }
+
+        using (mutex)
+        {
+            EventWaitHandle? showEvent = null;
+            RegisteredWaitHandle? waitRegistration = null;
+
+            ApplicationConfiguration.Initialize();
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+
+            using var context = new TrayAppContext(showOnStart);
+
+            try
+            {
+                showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+                waitRegistration = ThreadPool.RegisterWaitForSingleObject(
+                    showEvent,
+                    (_, _) => context.RequestShowPopupFromSecondInstance(),
+                    null,
+                    Timeout.Infinite,
+                    executeOnlyOnce: false);
+            }
+            catch
+            {
+                // IPC wake-up is optional; single-instance mutex still protects against duplicates.
+            }
+
+            try
+            {
+                Application.Run(context);
+            }
+            finally
+            {
+                waitRegistration?.Unregister(null);
+                showEvent?.Dispose();
+            }
+        }
+    }
+
+    private static void SignalExistingInstance()
+    {
+        try
+        {
+            if (EventWaitHandle.TryOpenExisting(ShowEventName, out var existing))
+            {
+                using (existing)
+                {
+                    existing.Set();
+                }
+            }
+        }
+        catch
+        {
+            // Silently ignore if the running instance belongs to a higher integrity level.
+        }
+    }
+}

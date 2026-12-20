@@ -1,0 +1,33 @@
+# Build outputs
+bin/
+obj/
+dist/
+publish/
+out/
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+*.swp
+*.swo
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Local user config backups / test artifacts
+config.json
+config.local.json
+*.env
+*.pfx
+*.snk
