@@ -6,7 +6,7 @@ namespace LANSwitch.UI;
 
 public sealed class DuoPopupForm : Form
 {
-    private const int PopupWidthDip = 368;
+    private const int PopupWidthDip = 392;
     private const int MaxDrawerRows = 6;
     private const int DrawerRowHeightDip = 30;
 
@@ -475,22 +475,22 @@ public sealed class DuoPopupForm : Form
         using (var pen = new Pen(borderColor, 1f))
             g.DrawPath(pen, path);
 
-        var textRect = new Rectangle(rect.X + S(10), rect.Y, rect.Width - S(74), rect.Height);
+        var textRect = new Rectangle(rect.X + S(10), rect.Y, rect.Width - S(94), rect.Height);
         TextRenderer.DrawText(
             g,
-            "Requiere permisos de admin",
+            "Ejecuta como administrador para cambiar",
             _smallFont,
             textRect,
             _palette.AccentWarning,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
-        var btnRect = new Rectangle(rect.Right - S(62), rect.Y + S(5), S(54), rect.Height - S(10));
+        var btnRect = new Rectangle(rect.Right - S(80), rect.Y + S(5), S(72), rect.Height - S(10));
         using var btnPath = RoundedRect(btnRect, S(5));
         using (var btnBg = new SolidBrush(_palette.AccentWarning))
             g.FillPath(btnBg, btnPath);
         TextRenderer.DrawText(
             g,
-            "Elevar",
+            "Autorizar",
             _cardSpeedFont,
             btnRect,
             _palette.IsDark ? Color.FromArgb(20, 18, 12) : Color.White,
@@ -620,15 +620,34 @@ public sealed class DuoPopupForm : Form
             fg,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
-        string chevron = _drawerOpen ? "▴" : "▾";
-        var chevRect = new Rectangle(rect.Right - S(18), rect.Y, S(18), rect.Height);
-        TextRenderer.DrawText(
-            g,
-            chevron,
-            _smallFont,
-            chevRect,
-            fg,
-            TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+        float cx = rect.Right - S(10);
+        float cy = rect.Y + rect.Height / 2f;
+        float hw = S(4.5f);
+        float hh = S(2.5f);
+        using var chevPen = new Pen(fg, Math.Max(1.3f, S(1.4f)))
+        {
+            StartCap = LineCap.Round,
+            EndCap = LineCap.Round,
+            LineJoin = LineJoin.Round
+        };
+        if (_drawerOpen)
+        {
+            g.DrawLines(chevPen, new[]
+            {
+                new PointF(cx - hw, cy + hh),
+                new PointF(cx, cy - hh),
+                new PointF(cx + hw, cy + hh)
+            });
+        }
+        else
+        {
+            g.DrawLines(chevPen, new[]
+            {
+                new PointF(cx - hw, cy - hh),
+                new PointF(cx, cy + hh),
+                new PointF(cx + hw, cy - hh)
+            });
+        }
     }
 
     private void DrawDrawerRows(Graphics g, Rectangle rect)

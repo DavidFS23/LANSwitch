@@ -297,7 +297,7 @@ public sealed class TrayAppContext : ApplicationContext
 
         if (!ElevationHelper.IsElevated)
         {
-            _statusMessage = "Pulsa «Elevar» para autorizar el cambio.";
+            _statusMessage = "Pulsa «Autorizar» para activar el cambio.";
             _statusIsError = true;
             ResolvePairAndUpdateUI();
             if (!_popup.Visible)
