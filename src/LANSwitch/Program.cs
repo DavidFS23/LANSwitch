@@ -1,3 +1,4 @@
+using LANSwitch.Config;
 using LANSwitch.Services;
 using LANSwitch.UI;
 
@@ -12,6 +13,23 @@ internal static class Program
     private static void Main(string[] args)
     {
         // Installer maintenance commands (run elevated during setup, then exit immediately).
+        string? initLangArg = args.FirstOrDefault(a => a.StartsWith("--init-lang=", StringComparison.OrdinalIgnoreCase));
+        if (initLangArg is not null)
+        {
+            string rawLang = initLangArg["--init-lang=".Length..];
+            string? code = LocalizationService.NormalizeInstallerOrCultureCode(rawLang);
+            if (!string.IsNullOrEmpty(code))
+            {
+                var cfg = AppConfig.Load();
+                // Preserve an existing explicit language preference on upgrades.
+                if (string.IsNullOrWhiteSpace(cfg.Language))
+                {
+                    cfg.Language = code;
+                    cfg.Save();
+                }
+            }
+            return;
+        }
         if (args.Any(a => string.Equals(a, "--register-task-onlogon", StringComparison.OrdinalIgnoreCase)))
         {
             ElevationHelper.RegisterTask(autoStartOnLogon: true);

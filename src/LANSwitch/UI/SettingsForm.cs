@@ -11,7 +11,9 @@ public sealed class SettingsForm : Form
     private const int FormWidthDip = 468;
 
     private readonly IReadOnlyList<NetworkAdapterInfo> _adapters;
+    private readonly IReadOnlyList<LanguageOption> _languages;
     private readonly bool _initialAutoStart;
+    private readonly string? _initialLanguage;
     private readonly bool _isElevated;
     private readonly string _versionText;
 
@@ -19,8 +21,9 @@ public sealed class SettingsForm : Form
     private string? _pairAGuid;
     private string? _pairBGuid;
     private ThemeMode _themeMode;
+    private string? _languageCode;
     private bool _autoStart;
-    private string _validationError = string.Empty;
+    private string _validationErrorKey = string.Empty;
 
     private HitTarget _hover = HitTarget.None;
     private bool _dragging;
@@ -36,6 +39,7 @@ public sealed class SettingsForm : Form
     private Rectangle _segAutoRect;
     private Rectangle _segDarkRect;
     private Rectangle _segLightRect;
+    private Rectangle _langDropRect;
     private Rectangle _rowAutoStartRect;
     private Rectangle _switchAutoStartRect;
     private Rectangle _cancelRect;
@@ -54,6 +58,7 @@ public sealed class SettingsForm : Form
     public string? SelectedPairAGuid => _pairAGuid;
     public string? SelectedPairBGuid => _pairBGuid;
     public ThemeMode SelectedTheme => _themeMode;
+    public string? SelectedLanguage => _languageCode;
     public bool AutoStartRequested => _autoStart;
     public bool AutoStartChanged => _autoStart != _initialAutoStart;
 
@@ -66,6 +71,7 @@ public sealed class SettingsForm : Form
         SegAuto,
         SegDark,
         SegLight,
+        LangDrop,
         RowAutoStart,
         Cancel,
         Save
@@ -78,16 +84,19 @@ public sealed class SettingsForm : Form
         Icon appIcon)
     {
         _adapters = adapters;
+        _languages = LocalizationService.GetAvailableLanguages();
         _palette = palette;
         _pairAGuid = config.PairAGuid;
         _pairBGuid = config.PairBGuid;
         _themeMode = config.Theme;
+        _initialLanguage = config.Language;
+        _languageCode = config.Language;
         _isElevated = ElevationHelper.IsElevated;
         _initialAutoStart = ElevationHelper.IsAutoStartEnabled();
         _autoStart = _initialAutoStart;
-        _versionText = $"LANSwitch v{Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0"}";
+        _versionText = $"LANSwitch v{Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.1"}";
 
-        Text = "Configuración — LANSwitch";
+        Text = LocalizationService.T("settings.window_title");
         Icon = appIcon;
         FormBorderStyle = FormBorderStyle.None;
         MaximizeBox = false;
@@ -133,6 +142,16 @@ public sealed class SettingsForm : Form
         Invalidate();
     }
 
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        if (DialogResult != DialogResult.OK)
+        {
+            // Restore original language cleanly if the user cancelled after live previewing.
+            LocalizationService.SetLanguage(_initialLanguage);
+        }
+        base.OnFormClosed(e);
+    }
+
     private int S(float dip) => (int)Math.Round(dip * (DeviceDpi / 96f));
 
     private void RebuildFonts()
@@ -166,7 +185,7 @@ public sealed class SettingsForm : Form
         _closeRect = new Rectangle(w - pad - S(28), y + S(1), S(28), S(28));
         y += headerH + S(14);
 
-        // Card 1: Par de conmutación
+        // Card 1: Switching pair
         int cardPad = S(14);
         int cardInnerW = w - pad * 2 - cardPad * 2;
         int pairCardH = cardPad + S(18) + S(8) + S(18) + S(4) + S(38) + S(12) + S(18) + S(4) + S(38) + cardPad;
@@ -178,21 +197,24 @@ public sealed class SettingsForm : Form
         _dropBRect = new Rectangle(pad + cardPad, innerY, cardInnerW, S(38));
         y += pairCardH + S(12);
 
-        // Card 2: Preferencias
-        int prefsCardH = cardPad + S(18) + S(10) + S(34) + S(14) + S(34) + cardPad;
+        // Card 2: Preferences (Theme + Language + Auto-start)
+        int prefsCardH = cardPad + S(18) + S(10) + S(34) + S(15) + S(34) + S(15) + S(34) + cardPad;
         _prefsCardRect = new Rectangle(pad, y, w - pad * 2, prefsCardH);
 
         int prefY = y + cardPad + S(18) + S(10);
-        int segW = S(210);
-        int segX = _prefsCardRect.Right - cardPad - segW;
-        _segTrackRect = new Rectangle(segX, prefY, segW, S(34));
+        int rightCtrlW = S(210);
+        int rightCtrlX = _prefsCardRect.Right - cardPad - rightCtrlW;
+        _segTrackRect = new Rectangle(rightCtrlX, prefY, rightCtrlW, S(34));
         int segPad = S(3);
-        int eachW = (segW - segPad * 2) / 3;
-        _segAutoRect = new Rectangle(segX + segPad, prefY + segPad, eachW, S(34) - segPad * 2);
+        int eachW = (rightCtrlW - segPad * 2) / 3;
+        _segAutoRect = new Rectangle(rightCtrlX + segPad, prefY + segPad, eachW, S(34) - segPad * 2);
         _segDarkRect = new Rectangle(_segAutoRect.Right, prefY + segPad, eachW, S(34) - segPad * 2);
-        _segLightRect = new Rectangle(_segDarkRect.Right, prefY + segPad, segX + segW - segPad - _segDarkRect.Right, S(34) - segPad * 2);
+        _segLightRect = new Rectangle(_segDarkRect.Right, prefY + segPad, rightCtrlX + rightCtrlW - segPad - _segDarkRect.Right, S(34) - segPad * 2);
 
-        prefY += S(34) + S(14);
+        prefY += S(34) + S(15);
+        _langDropRect = new Rectangle(rightCtrlX, prefY, rightCtrlW, S(34));
+
+        prefY += S(34) + S(15);
         int swW = S(40);
         int swH = S(22);
         _rowAutoStartRect = new Rectangle(pad + cardPad, prefY, cardInnerW, S(34));
@@ -200,12 +222,12 @@ public sealed class SettingsForm : Form
 
         y += prefsCardH + S(10);
 
-        if (!string.IsNullOrEmpty(_validationError))
+        if (!string.IsNullOrEmpty(_validationErrorKey))
         {
             y += S(22);
         }
 
-        // Footer: exact same Y & height for Cancelar and Guardar (pixel-perfect alignment)
+        // Footer: pixel-perfect aligned buttons
         y += S(6);
         int btnW = S(98);
         int btnH = S(34);
@@ -307,6 +329,9 @@ public sealed class SettingsForm : Form
             case HitTarget.SegLight:
                 PreviewTheme(ThemeMode.Light);
                 break;
+            case HitTarget.LangDrop:
+                ShowLanguageDropdown(_langDropRect);
+                break;
             case HitTarget.RowAutoStart:
                 if (_isElevated)
                 {
@@ -333,12 +358,20 @@ public sealed class SettingsForm : Form
         Invalidate();
     }
 
+    private void PreviewLanguage(string? code)
+    {
+        _languageCode = code;
+        LocalizationService.SetLanguage(code);
+        Text = LocalizationService.T("settings.window_title");
+        Invalidate();
+    }
+
     private void TrySave()
     {
         if (!string.IsNullOrEmpty(_pairAGuid) && !string.IsNullOrEmpty(_pairBGuid)
             && string.Equals(_pairAGuid, _pairBGuid, StringComparison.OrdinalIgnoreCase))
         {
-            _validationError = "El Adaptador A y el Adaptador B deben ser distintos.";
+            _validationErrorKey = "settings.validation.same_adapter";
             UpdateLayout();
             Invalidate();
             return;
@@ -352,21 +385,7 @@ public sealed class SettingsForm : Form
     {
         _activeDropMenu?.Dispose();
 
-        var renderer = new ThemedMenuRenderer(_palette);
-        var menu = new ContextMenuStrip
-        {
-            ShowImageMargin = false,
-            ShowCheckMargin = false,
-            Renderer = renderer,
-            BackColor = _palette.WindowBg,
-            ForeColor = _palette.Foreground,
-            Font = _smallFont,
-            Padding = new Padding(0, 4, 0, 4),
-            AutoSize = true,
-            MaximumSize = new Size(anchorRect.Width, S(360))
-        };
-        menu.HandleCreated += (_, _) => ThemeHelper.ApplyWindowChrome(menu.Handle, _palette.IsDark);
-
+        var menu = CreateThemedMenu(anchorRect.Width);
         string? currentGuid = isSlotA ? _pairAGuid : _pairBGuid;
         int itemHeight = S(32);
 
@@ -388,13 +407,77 @@ public sealed class SettingsForm : Form
             {
                 if (isSlotA) _pairAGuid = capturedGuid;
                 else _pairBGuid = capturedGuid;
-                _validationError = string.Empty;
+                _validationErrorKey = string.Empty;
                 UpdateLayout();
                 Invalidate();
             };
             menu.Items.Add(item);
         }
 
+        ShowDropdownAnchored(menu, anchorRect);
+    }
+
+    private void ShowLanguageDropdown(Rectangle anchorRect)
+    {
+        _activeDropMenu?.Dispose();
+
+        var menu = CreateThemedMenu(anchorRect.Width);
+        int itemHeight = S(32);
+
+        // First option: Auto (Windows)
+        bool isAuto = string.IsNullOrWhiteSpace(_languageCode)
+            || string.Equals(_languageCode, "auto", StringComparison.OrdinalIgnoreCase);
+        var autoItem = new ToolStripMenuItem($"{(isAuto ? "●  " : "    ")}{LocalizationService.T("settings.language.auto")}")
+        {
+            AutoSize = false,
+            Size = new Size(anchorRect.Width - 2, itemHeight),
+            Font = isAuto ? _buttonBoldFont : _smallFont,
+            Padding = new Padding(8, 0, 8, 0),
+            TextAlign = ContentAlignment.MiddleLeft
+        };
+        autoItem.Click += (_, _) => PreviewLanguage(null);
+        menu.Items.Add(autoItem);
+
+        foreach (var lang in _languages)
+        {
+            bool selected = !isAuto && string.Equals(lang.Code, _languageCode, StringComparison.OrdinalIgnoreCase);
+            var item = new ToolStripMenuItem($"{(selected ? "●  " : "    ")}{lang.NativeName}")
+            {
+                AutoSize = false,
+                Size = new Size(anchorRect.Width - 2, itemHeight),
+                Font = selected ? _buttonBoldFont : _smallFont,
+                Padding = new Padding(8, 0, 8, 0),
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+            string capturedCode = lang.Code;
+            item.Click += (_, _) => PreviewLanguage(capturedCode);
+            menu.Items.Add(item);
+        }
+
+        ShowDropdownAnchored(menu, anchorRect);
+    }
+
+    private ContextMenuStrip CreateThemedMenu(int width)
+    {
+        var renderer = new ThemedMenuRenderer(_palette);
+        var menu = new ContextMenuStrip
+        {
+            ShowImageMargin = false,
+            ShowCheckMargin = false,
+            Renderer = renderer,
+            BackColor = _palette.WindowBg,
+            ForeColor = _palette.Foreground,
+            Font = _smallFont,
+            Padding = new Padding(0, 4, 0, 4),
+            AutoSize = true,
+            MaximumSize = new Size(width, S(360))
+        };
+        menu.HandleCreated += (_, _) => ThemeHelper.ApplyWindowChrome(menu.Handle, _palette.IsDark);
+        return menu;
+    }
+
+    private void ShowDropdownAnchored(ContextMenuStrip menu, Rectangle anchorRect)
+    {
         menu.PerformLayout();
         _activeDropMenu = menu;
 
@@ -415,6 +498,7 @@ public sealed class SettingsForm : Form
         if (_segAutoRect.Contains(pt)) return HitTarget.SegAuto;
         if (_segDarkRect.Contains(pt)) return HitTarget.SegDark;
         if (_segLightRect.Contains(pt)) return HitTarget.SegLight;
+        if (_langDropRect.Contains(pt)) return HitTarget.LangDrop;
         if (_isElevated && _rowAutoStartRect.Contains(pt)) return HitTarget.RowAutoStart;
         if (_cancelRect.Contains(pt)) return HitTarget.Cancel;
         if (_saveRect.Contains(pt)) return HitTarget.Save;
@@ -442,7 +526,7 @@ public sealed class SettingsForm : Form
         var titleRect = new Rectangle(pad + logoSz + S(10), pad, Width - pad * 2 - logoSz - S(44), S(30));
         TextRenderer.DrawText(
             g,
-            "Configuración",
+            LocalizationService.T("settings.title"),
             _titleFont,
             titleRect,
             _palette.Foreground,
@@ -456,24 +540,30 @@ public sealed class SettingsForm : Form
         }
         DrawCloseIcon(g, _closeRect, _hover == HitTarget.Close ? _palette.Foreground : _palette.Muted);
 
-        // Card 1: Par de conmutación
+        // Card 1: Switching pair
         DrawSectionCard(g, _pairCardRect);
-        DrawSectionHeading(g, new Rectangle(_pairCardRect.X + cardPad, _pairCardRect.Y + cardPad, _pairCardRect.Width - cardPad * 2, S(18)), "PAR DE CONMUTACIÓN");
+        DrawSectionHeading(
+            g,
+            new Rectangle(_pairCardRect.X + cardPad, _pairCardRect.Y + cardPad, _pairCardRect.Width - cardPad * 2, S(18)),
+            LocalizationService.T("settings.section.pair"));
 
-        DrawFieldLabel(g, new Rectangle(_dropARect.X, _dropARect.Y - S(22), _dropARect.Width, S(18)), "Adaptador A (izquierdo)");
+        DrawFieldLabel(g, new Rectangle(_dropARect.X, _dropARect.Y - S(22), _dropARect.Width, S(18)), LocalizationService.T("settings.adapter_a"));
         DrawAdapterSelector(g, _dropARect, FindAdapter(_pairAGuid), _hover == HitTarget.DropA, _palette.AccentEthernet);
 
-        DrawFieldLabel(g, new Rectangle(_dropBRect.X, _dropBRect.Y - S(22), _dropBRect.Width, S(18)), "Adaptador B (derecho)");
+        DrawFieldLabel(g, new Rectangle(_dropBRect.X, _dropBRect.Y - S(22), _dropBRect.Width, S(18)), LocalizationService.T("settings.adapter_b"));
         DrawAdapterSelector(g, _dropBRect, FindAdapter(_pairBGuid), _hover == HitTarget.DropB, _palette.AccentWiFi);
 
-        // Card 2: Preferencias
+        // Card 2: Preferences
         DrawSectionCard(g, _prefsCardRect);
-        DrawSectionHeading(g, new Rectangle(_prefsCardRect.X + cardPad, _prefsCardRect.Y + cardPad, _prefsCardRect.Width - cardPad * 2, S(18)), "PREFERENCIAS");
+        DrawSectionHeading(
+            g,
+            new Rectangle(_prefsCardRect.X + cardPad, _prefsCardRect.Y + cardPad, _prefsCardRect.Width - cardPad * 2, S(18)),
+            LocalizationService.T("settings.section.prefs"));
 
         var themeLabelRect = new Rectangle(_prefsCardRect.X + cardPad, _segTrackRect.Y, _segTrackRect.Left - (_prefsCardRect.X + cardPad) - S(10), _segTrackRect.Height);
         TextRenderer.DrawText(
             g,
-            "Tema de la ventana",
+            LocalizationService.T("settings.theme"),
             _valueFont,
             themeLabelRect,
             _palette.Foreground,
@@ -487,9 +577,27 @@ public sealed class SettingsForm : Form
             g.DrawLine(div, _rowAutoStartRect.Left, dy, _rowAutoStartRect.Right, dy);
         }
 
+        // Language row
+        var langLabelRect = new Rectangle(_prefsCardRect.X + cardPad, _langDropRect.Y, _langDropRect.Left - (_prefsCardRect.X + cardPad) - S(10), _langDropRect.Height);
+        TextRenderer.DrawText(
+            g,
+            LocalizationService.T("settings.language"),
+            _valueFont,
+            langLabelRect,
+            _palette.Foreground,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+
+        DrawLanguageSelector(g, _langDropRect, _hover == HitTarget.LangDrop);
+
+        using (var div = new Pen(_palette.Divider, 1f))
+        {
+            int dy = _langDropRect.Bottom + S(7);
+            g.DrawLine(div, _rowAutoStartRect.Left, dy, _rowAutoStartRect.Right, dy);
+        }
+
         string autoLabel = _isElevated
-            ? "Iniciar con Windows (sin avisos UAC)"
-            : "Iniciar con Windows (requiere admin)";
+            ? LocalizationService.T("settings.autostart")
+            : LocalizationService.T("settings.autostart.admin");
         DrawToggleRow(
             g,
             _rowAutoStartRect,
@@ -500,19 +608,19 @@ public sealed class SettingsForm : Form
             hovered: _hover == HitTarget.RowAutoStart);
 
         // Optional validation error
-        if (!string.IsNullOrEmpty(_validationError))
+        if (!string.IsNullOrEmpty(_validationErrorKey))
         {
             var errRect = new Rectangle(pad, _prefsCardRect.Bottom + S(8), Width - pad * 2, S(18));
             TextRenderer.DrawText(
                 g,
-                _validationError,
+                LocalizationService.T(_validationErrorKey),
                 _smallFont,
                 errRect,
                 Color.FromArgb(248, 113, 113),
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         }
 
-        // Footer: version label vertically centered with Cancelar / Guardar
+        // Footer
         var verRect = new Rectangle(pad, _cancelRect.Y, _cancelRect.Left - pad - S(12), _cancelRect.Height);
         TextRenderer.DrawText(
             g,
@@ -522,8 +630,8 @@ public sealed class SettingsForm : Form
             _palette.Subtle,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
 
-        DrawActionButton(g, _cancelRect, "Cancelar", isPrimary: false, hovered: _hover == HitTarget.Cancel);
-        DrawActionButton(g, _saveRect, "Guardar", isPrimary: true, hovered: _hover == HitTarget.Save);
+        DrawActionButton(g, _cancelRect, LocalizationService.T("settings.cancel"), isPrimary: false, hovered: _hover == HitTarget.Cancel);
+        DrawActionButton(g, _saveRect, LocalizationService.T("settings.save"), isPrimary: true, hovered: _hover == HitTarget.Save);
     }
 
     private void DrawSectionCard(Graphics g, Rectangle rect)
@@ -537,24 +645,12 @@ public sealed class SettingsForm : Form
 
     private void DrawSectionHeading(Graphics g, Rectangle rect, string text)
     {
-        TextRenderer.DrawText(
-            g,
-            text,
-            _sectionFont,
-            rect,
-            _palette.Subtle,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(g, text, _sectionFont, rect, _palette.Subtle, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
     }
 
     private void DrawFieldLabel(Graphics g, Rectangle rect, string text)
     {
-        TextRenderer.DrawText(
-            g,
-            text,
-            _labelFont,
-            rect,
-            _palette.Muted,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(g, text, _labelFont, rect, _palette.Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
     }
 
     private void DrawAdapterSelector(Graphics g, Rectangle rect, NetworkAdapterInfo? adapter, bool hovered, Color accent)
@@ -569,7 +665,6 @@ public sealed class SettingsForm : Form
             g.DrawPath(pen, path);
         }
 
-        // Accent dot / badge
         int badgeSize = S(8);
         using (var dot = new SolidBrush(adapter is not null ? accent : _palette.OffDot))
         {
@@ -578,7 +673,7 @@ public sealed class SettingsForm : Form
 
         string display = adapter is not null
             ? $"{adapter.Name}  ·  {adapter.Description}"
-            : "Seleccionar adaptador…";
+            : LocalizationService.T("adapter.select_placeholder");
 
         var textRect = new Rectangle(rect.X + S(28), rect.Y, rect.Width - S(58), rect.Height);
         TextRenderer.DrawText(
@@ -589,12 +684,49 @@ public sealed class SettingsForm : Form
             adapter is not null ? _palette.Foreground : _palette.Subtle,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
-        // Crisp vector chevron
-        float cx = rect.Right - S(16);
-        float cy = rect.Y + rect.Height / 2f;
+        DrawChevronDown(g, rect.Right - S(16), rect.Y + rect.Height / 2f, _palette.Muted);
+    }
+
+    private void DrawLanguageSelector(Graphics g, Rectangle rect, bool hovered)
+    {
+        Color bgColor = hovered ? _palette.CardHoverBg : _palette.WindowBg;
+        Color borderColor = hovered ? _palette.AccentEthernet : _palette.CardBorder;
+        using (var path = RoundedRect(rect, S(8)))
+        using (var bg = new SolidBrush(bgColor))
+        using (var pen = new Pen(borderColor, 1f))
+        {
+            g.FillPath(bg, path);
+            g.DrawPath(pen, path);
+        }
+
+        string display;
+        if (string.IsNullOrWhiteSpace(_languageCode) || string.Equals(_languageCode, "auto", StringComparison.OrdinalIgnoreCase))
+        {
+            display = LocalizationService.T("settings.language.auto");
+        }
+        else
+        {
+            display = _languages.FirstOrDefault(l => string.Equals(l.Code, _languageCode, StringComparison.OrdinalIgnoreCase))?.NativeName
+                ?? _languageCode;
+        }
+
+        var textRect = new Rectangle(rect.X + S(12), rect.Y, rect.Width - S(38), rect.Height);
+        TextRenderer.DrawText(
+            g,
+            display,
+            _valueFont,
+            textRect,
+            _palette.Foreground,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+        DrawChevronDown(g, rect.Right - S(16), rect.Y + rect.Height / 2f, _palette.Muted);
+    }
+
+    private void DrawChevronDown(Graphics g, float cx, float cy, Color color)
+    {
         float hw = S(4.2f);
         float hh = S(2.3f);
-        using var chevPen = new Pen(_palette.Muted, Math.Max(1.3f, S(1.4f)))
+        using var chevPen = new Pen(color, Math.Max(1.3f, S(1.4f)))
         {
             StartCap = LineCap.Round,
             EndCap = LineCap.Round,
@@ -618,9 +750,9 @@ public sealed class SettingsForm : Form
             g.DrawPath(trackPen, trackPath);
         }
 
-        DrawSegmentItem(g, _segAutoRect, "Auto", _themeMode == ThemeMode.System, _hover == HitTarget.SegAuto);
-        DrawSegmentItem(g, _segDarkRect, "Oscuro", _themeMode == ThemeMode.Dark, _hover == HitTarget.SegDark);
-        DrawSegmentItem(g, _segLightRect, "Claro", _themeMode == ThemeMode.Light, _hover == HitTarget.SegLight);
+        DrawSegmentItem(g, _segAutoRect, LocalizationService.T("settings.theme.auto"), _themeMode == ThemeMode.System, _hover == HitTarget.SegAuto);
+        DrawSegmentItem(g, _segDarkRect, LocalizationService.T("settings.theme.dark"), _themeMode == ThemeMode.Dark, _hover == HitTarget.SegDark);
+        DrawSegmentItem(g, _segLightRect, LocalizationService.T("settings.theme.light"), _themeMode == ThemeMode.Light, _hover == HitTarget.SegLight);
     }
 
     private void DrawSegmentItem(Graphics g, Rectangle rect, string text, bool active, bool hovered)
@@ -656,10 +788,9 @@ public sealed class SettingsForm : Form
             label,
             _valueFont,
             labelRect,
-            enabled ? (hovered ? _palette.Foreground : _palette.Foreground) : _palette.Subtle,
+            enabled ? _palette.Foreground : _palette.Subtle,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
-        // Fluent pill toggle switch
         int radius = switchRect.Height / 2;
         Color trackBg = !enabled
             ? Color.Transparent

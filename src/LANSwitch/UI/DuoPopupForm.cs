@@ -11,7 +11,7 @@ public sealed class DuoPopupForm : Form
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
 
-    private const int PopupWidthDip = 392;
+    private const int PopupWidthDip = 398;
     private const int MaxDrawerRows = 6;
     private const int DrawerRowHeightDip = 30;
 
@@ -237,9 +237,9 @@ public sealed class DuoPopupForm : Form
             Cursor = target != HitTarget.None ? Cursors.Hand : Cursors.Default;
             string tip = target switch
             {
-                HitTarget.Settings => "Configuración",
-                HitTarget.Exit => "Cerrar LANSwitch",
-                HitTarget.Swap => "Conmutar adaptador",
+                HitTarget.Settings => LocalizationService.T("popup.tooltip.settings"),
+                HitTarget.Exit => LocalizationService.T("popup.tooltip.exit"),
+                HitTarget.Swap => LocalizationService.T("popup.tooltip.swap"),
                 _ => string.Empty
             };
             _toolTip.SetToolTip(this, tip);
@@ -518,7 +518,7 @@ public sealed class DuoPopupForm : Form
         var textRect = new Rectangle(rect.X + S(10), rect.Y, rect.Width - S(94), rect.Height);
         TextRenderer.DrawText(
             g,
-            "Ejecuta como administrador para cambiar",
+            LocalizationService.T("popup.elevation.banner"),
             _smallFont,
             textRect,
             _palette.AccentWarning,
@@ -530,7 +530,7 @@ public sealed class DuoPopupForm : Form
             g.FillPath(btnBg, btnPath);
         TextRenderer.DrawText(
             g,
-            "Autorizar",
+            LocalizationService.T("popup.elevation.button"),
             _cardSpeedFont,
             btnRect,
             _palette.IsDark ? Color.FromArgb(20, 18, 12) : Color.White,
@@ -567,7 +567,7 @@ public sealed class DuoPopupForm : Form
         {
             TextRenderer.DrawText(
                 g,
-                "Sin configurar\nPulsa ⚙",
+                LocalizationService.T("adapter.unconfigured"),
                 _smallFont,
                 rect,
                 _palette.Subtle,
@@ -617,7 +617,7 @@ public sealed class DuoPopupForm : Form
 
         // Bottom: link speed or state label
         var speedRect = new Rectangle(rect.X + p, rect.Bottom - p - S(16), rect.Width - p * 2, S(16));
-        string stateText = _isSwitching && isActive ? "Cambiando…" : adapter.FormattedSpeed;
+        string stateText = _isSwitching && isActive ? LocalizationService.T("adapter.state.switching") : adapter.FormattedSpeed;
         TextRenderer.DrawText(
             g,
             stateText,
@@ -650,7 +650,7 @@ public sealed class DuoPopupForm : Form
         Color fg = _hover == HitTarget.DrawerHeader ? _palette.Foreground : _palette.Muted;
         DrawLockIcon(g, new RectangleF(rect.X + S(1), rect.Y + S(6), S(12), S(13)), fg);
 
-        string label = $"Otros adaptadores ({_others.Count} protegidos)";
+        string label = LocalizationService.T("popup.drawer.header", _others.Count);
         var textRect = new Rectangle(rect.X + S(19), rect.Y, rect.Width - S(36), rect.Height);
         TextRenderer.DrawText(
             g,
@@ -713,7 +713,11 @@ public sealed class DuoPopupForm : Form
                 ad.Kind,
                 ad.IsConnected ? _palette.Muted : _palette.Subtle);
 
-            string status = ad.IsConnected ? "Activo" : ad.IsEnabled ? "Sin enlace" : "Off";
+            string status = ad.IsConnected
+                ? LocalizationService.T("adapter.state.active")
+                : ad.IsEnabled
+                    ? LocalizationService.T("adapter.state.no_link")
+                    : LocalizationService.T("adapter.state.off");
             Color statusColor = ad.IsConnected ? _palette.OkDot : _palette.Subtle;
 
             var nameRect = new Rectangle(rowRect.X + S(28), rowRect.Y, rowRect.Width - S(94), rowRect.Height);

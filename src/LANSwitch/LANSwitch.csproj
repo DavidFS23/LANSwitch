@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Assets\*.ico" />
+    <EmbeddedResource Include="Resources\lang\*.json" />
   </ItemGroup>
 
 </Project>

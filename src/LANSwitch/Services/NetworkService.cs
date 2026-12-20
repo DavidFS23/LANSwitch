@@ -176,12 +176,12 @@ public sealed class NetworkService
     {
         if (!ElevationHelper.IsElevated)
         {
-            return new SwitchResult(SwitchOutcome.RequiresElevation, "Se requieren permisos de administrador.");
+            return new SwitchResult(SwitchOutcome.RequiresElevation, LocalizationService.T("error.requires_elevation"));
         }
 
         if (!await _switchLock.WaitAsync(0, ct).ConfigureAwait(false))
         {
-            return new SwitchResult(SwitchOutcome.Failed, "Ya hay un cambio de red en curso.");
+            return new SwitchResult(SwitchOutcome.Failed, LocalizationService.T("error.switch_in_progress"));
         }
 
         try
@@ -191,18 +191,18 @@ public sealed class NetworkService
             // Step 1: Completely disable the opposite adapter first for a clean cut.
             if (otherWasEnabled)
             {
-                progress?.Report($"Deshabilitando {other.Name}…");
+                progress?.Report(LocalizationService.T("status.disabling", other.Name));
                 var (disabledOk, disableErr) = SetAdapterEnabled(other.Guid, enable: false);
                 if (!disabledOk)
                 {
-                    return new SwitchResult(SwitchOutcome.Failed, $"No se pudo deshabilitar {other.Name}: {disableErr}");
+                    return new SwitchResult(SwitchOutcome.Failed, LocalizationService.T("error.disable_failed", other.Name, disableErr ?? string.Empty));
                 }
 
                 await WaitForAdminStateAsync(other.Guid, expectedEnabled: false, TimeSpan.FromSeconds(4), ct).ConfigureAwait(false);
             }
 
             // Step 2: Enable the target adapter.
-            progress?.Report($"Habilitando {target.Name}…");
+            progress?.Report(LocalizationService.T("status.enabling", target.Name));
             var (enabledOk, enableErr) = SetAdapterEnabled(target.Guid, enable: true);
             bool targetNowEnabled = enabledOk &&
                 await WaitForAdminStateAsync(target.Guid, expectedEnabled: true, TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
@@ -212,23 +212,23 @@ public sealed class NetworkService
                 // Safe rollback so the user is never stranded without connectivity.
                 if (otherWasEnabled)
                 {
-                    progress?.Report($"Revirtiendo a {other.Name}…");
+                    progress?.Report(LocalizationService.T("status.rolling_back", other.Name));
                     SetAdapterEnabled(other.Guid, enable: true);
                     return new SwitchResult(
                         SwitchOutcome.RolledBack,
-                        $"No se pudo habilitar {target.Name}. Se restauró {other.Name}.");
+                        LocalizationService.T("error.rolled_back", target.Name, other.Name));
                 }
 
                 return new SwitchResult(
                     SwitchOutcome.Failed,
-                    $"No se pudo habilitar {target.Name}: {enableErr ?? "estado no confirmado"}");
+                    LocalizationService.T("error.enable_failed", target.Name, enableErr ?? LocalizationService.T("error.state_unconfirmed")));
             }
 
-            return new SwitchResult(SwitchOutcome.Success, $"Activado {target.Name}");
+            return new SwitchResult(SwitchOutcome.Success, LocalizationService.T("status.activated", target.Name));
         }
         catch (Exception ex)
         {
-            return new SwitchResult(SwitchOutcome.Failed, $"Error al conmutar: {ex.Message}");
+            return new SwitchResult(SwitchOutcome.Failed, LocalizationService.T("error.switch_generic", ex.Message));
         }
         finally
         {
@@ -316,7 +316,7 @@ public sealed class NetworkService
                     return (true, null);
                 }
             }
-            lastError = "Adaptador no encontrado en MSFT_NetAdapter.";
+            lastError = LocalizationService.T("error.adapter_not_found");
         }
         catch (Exception ex)
         {

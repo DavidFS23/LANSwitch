@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.0.1"
 #endif
 
 #ifndef PublishDir
@@ -41,16 +41,32 @@ RestartApplications=no
 DisableProgramGroupPage=yes
 UsePreviousAppDir=yes
 UsePreviousTasks=yes
+LanguageDetectionMethod=uilanguage
+ShowLanguageDialog=auto
 VersionInfoVersion={#AppVersion}.0
 VersionInfoProductName=LANSwitch
-VersionInfoDescription=Instalador de LANSwitch
+VersionInfoDescription=LANSwitch Installer
 
 [Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 
+[CustomMessages]
+english.TaskAutoStart=Start automatically with Windows (elevated, no UAC prompts)
+english.TaskDesktopIcon=Create a desktop shortcut
+english.TaskGroupAdditional=Additional options:
+english.LaunchApp=Launch LANSwitch
+english.DotNetMissing=LANSwitch requires .NET 8 Desktop Runtime (x64).%nYou can download it from dotnet.microsoft.com/download/dotnet/8.0%n%nDo you want to continue installing anyway?
+
+spanish.TaskAutoStart=Iniciar automáticamente con Windows (con permisos elevados, sin avisos UAC)
+spanish.TaskDesktopIcon=Crear acceso directo en el escritorio
+spanish.TaskGroupAdditional=Opciones adicionales:
+spanish.LaunchApp=Iniciar LANSwitch
+spanish.DotNetMissing=LANSwitch requiere .NET 8 Desktop Runtime (x64).%nPuedes descargarlo desde dotnet.microsoft.com/download/dotnet/8.0%n%n¿Deseas continuar igualmente con la instalación?
+
 [Tasks]
-Name: "autostart"; Description: "Iniciar automáticamente con Windows (con permisos elevados, sin avisos UAC)"; GroupDescription: "Opciones adicionales:"
-Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"; GroupDescription: "Opciones adicionales:"; Flags: unchecked
+Name: "autostart"; Description: "{cm:TaskAutoStart}"; GroupDescription: "{cm:TaskGroupAdditional}"
+Name: "desktopicon"; Description: "{cm:TaskDesktopIcon}"; GroupDescription: "{cm:TaskGroupAdditional}"; Flags: unchecked
 
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -60,9 +76,10 @@ Name: "{autoprograms}\LANSwitch"; Filename: "{app}\LANSwitch.exe"; IconFilename:
 Name: "{autodesktop}\LANSwitch"; Filename: "{app}\LANSwitch.exe"; IconFilename: "{app}\LANSwitch.exe"; Tasks: desktopicon
 
 [Run]
+Filename: "{app}\LANSwitch.exe"; Parameters: "--init-lang={language}"; Flags: runhidden waituntilterminated
 Filename: "{app}\LANSwitch.exe"; Parameters: "--register-task-onlogon"; Flags: runhidden waituntilterminated; Tasks: autostart
 Filename: "{app}\LANSwitch.exe"; Parameters: "--register-task-manual"; Flags: runhidden waituntilterminated; Tasks: not autostart
-Filename: "{app}\LANSwitch.exe"; Parameters: "--show"; Description: "Iniciar LANSwitch"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\LANSwitch.exe"; Parameters: "--show"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "schtasks.exe"; Parameters: "/Delete /TN ""LANSwitch"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveAutoStartTask"
@@ -146,11 +163,7 @@ begin
 #if IsSelfContained == "0"
   if not IsDotNet8DesktopInstalled() then
   begin
-    if MsgBox(
-      'LANSwitch requiere .NET 8 Desktop Runtime (x64).' + #13#10 +
-      'Puedes descargarlo desde dotnet.microsoft.com/download/dotnet/8.0' + #13#10 + #13#10 +
-      '¿Deseas continuar igualmente con la instalación?',
-      mbConfirmation, MB_YESNO) = IDNO then
+    if MsgBox(ExpandConstant('{cm:DotNetMissing}'), mbConfirmation, MB_YESNO) = IDNO then
     begin
       Result := False;
     end;

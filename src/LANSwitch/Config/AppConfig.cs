@@ -15,6 +15,10 @@ public sealed class AppConfig
     public string? PairAGuid { get; set; }
     public string? PairBGuid { get; set; }
     public ThemeMode Theme { get; set; } = ThemeMode.System;
+    /// <summary>
+    /// Null or "auto" follows the Windows UI language; otherwise a 2-letter code like "es" or "en".
+    /// </summary>
+    public string? Language { get; set; }
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {

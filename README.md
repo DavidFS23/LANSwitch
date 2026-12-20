@@ -9,8 +9,9 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Versión-1.0.0-38bdf8?style=flat-square" alt="Versión 1.0.0" />
+  <img src="https://img.shields.io/badge/Versión-1.0.1-38bdf8?style=flat-square" alt="Versión 1.0.1" />
   <img src="https://img.shields.io/badge/Plataforma-Windows%2010%20%2F%2011%20(x64)-0078D4?style=flat-square" alt="Windows 10/11 x64" />
+  <img src="https://img.shields.io/badge/Idiomas-ES%20%7C%20EN%20(extensible)-a78bfa?style=flat-square" alt="Español e Inglés extensibles" />
   <img src="https://img.shields.io/badge/Runtime-Autónomo%20(.NET%208)-4ade80?style=flat-square" alt="Self-contained .NET 8" />
   <img src="https://img.shields.io/badge/Licencia-MIT-94a3b8?style=flat-square" alt="Licencia MIT" />
 </p>
@@ -26,6 +27,7 @@
 - **Tus otros adaptadores intactos**: VPN, VirtualBox, redes virtuales y Bluetooth quedan aislados en una lista desplegable de solo lectura.
 - **Ultraligero**: aplicación nativa WinForms / GDI+ con **`~15–18 MB` de memoria privada** y **`0 %` de CPU en reposo** (reactiva por eventos de red, sin bucles de sondeo).
 - **Sin avisos UAC repetidos**: tras aceptar permisos una única vez en el instalador, la app arranca elevada automáticamente tanto al iniciar Windows como al abrirla manualmente.
+- **Multilenguaje extensible**: incluye **Español** e **Inglés** de serie, detecta automáticamente el idioma de Windows durante la instalación y permite añadir nuevos idiomas dejando un único archivo `.json` (sin recompilar).
 - **Instalador todo incluido**: empaquetado autónomo con Inno Setup (`x64`) que no requiere descargar `.NET` ni dependencias externas; al instalar una versión nueva se actualiza encima sin desinstalar la anterior.
 
 ---
@@ -41,7 +43,13 @@
 <p align="center">
   <img src="docs/assets/popup-dark-drawer.png" width="46%" alt="Desplegable de adaptadores protegidos" />
   &nbsp;&nbsp;
-  <img src="docs/assets/settings-dark.png" width="46%" alt="Ventana de Configuración en tema oscuro" />
+  <img src="docs/assets/settings-dark.png" width="46%" alt="Ventana de Configuración en tema oscuro (Español)" />
+</p>
+
+<p align="center">
+  <img src="docs/assets/popup-en-dark.png" width="46%" alt="Main popup in English with authorization banner" />
+  &nbsp;&nbsp;
+  <img src="docs/assets/settings-en.png" width="46%" alt="Settings window in English" />
 </p>
 
 ### Estados del icono en la barra de tareas
@@ -54,12 +62,12 @@
 
 ## Uso rápido
 
-1. Ejecuta el instalador `LANSwitch-Setup-1.0.0.exe` (se instala en `C:\Program Files\LANSwitch`).
+1. Ejecuta el instalador `LANSwitch-Setup-1.0.1.exe` (se instala en `C:\Program Files\LANSwitch` y detecta el idioma del sistema operativo).
 2. **Clic izquierdo** en el icono **Y** de la bandeja → conmuta directamente entre tus dos adaptadores configurados.
 3. **Clic derecho** en el icono **Y** → abre o cierra la ventana principal:
    - Pulsa una tarjeta o **`⇄`** para conmutar.
    - Pulsa **`Otros adaptadores`** para consultar el estado de las tarjetas protegidas.
-   - Pulsa **`⚙`** para elegir el par de adaptadores, el tema (`Auto | Oscuro | Claro`) y el inicio con Windows.
+   - Pulsa **`⚙`** para elegir el par de adaptadores, el tema (`Auto | Oscuro | Claro`), el **idioma** y el inicio con Windows.
    - Pulsa **`⏻`** para cerrar completamente LANSwitch (`Esc` o clicar fuera solo oculta la ventana).
 
 > 📘 **¿Quieres conocer todas las opciones, permisos, solución de problemas y detalles técnicos?**  
@@ -74,7 +82,7 @@ Requisitos para compilar en Windows:
 - [Inno Setup 6](https://jrsoftware.org/isinfo.php)
 
 ```powershell
-# Genera el instalador autónomo en dist\LANSwitch-Setup-1.0.0.exe
+# Genera el instalador autónomo en dist\LANSwitch-Setup-1.0.1.exe
 .\build.ps1
 
 # Opcional: versión ligera dependiente del runtime .NET 8 instalado en el equipo

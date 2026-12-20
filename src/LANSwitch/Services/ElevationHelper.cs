@@ -119,20 +119,20 @@ public static class ElevationHelper
     {
         if (!IsElevated)
         {
-            return (false, "Se requieren permisos de administrador para configurar la tarea elevada.");
+            return (false, LocalizationService.T("error.task_requires_admin"));
         }
 
         string? exePath = Environment.ProcessPath;
         if (string.IsNullOrEmpty(exePath))
         {
-            return (false, "No se pudo determinar la ruta del ejecutable.");
+            return (false, LocalizationService.T("error.exe_path"));
         }
 
         string? tempXml = null;
         try
         {
             using var identity = WindowsIdentity.GetCurrent();
-            string userSid = identity.User?.Value ?? throw new InvalidOperationException("No se pudo obtener el SID de usuario.");
+            string userSid = identity.User?.Value ?? throw new InvalidOperationException(LocalizationService.T("error.user_sid"));
 
             string escapedExe = SecurityElement.Escape(exePath) ?? exePath;
             string escapedSid = SecurityElement.Escape(userSid) ?? userSid;
@@ -200,7 +200,7 @@ public static class ElevationHelper
                 RedirectStandardError = true
             };
             using var proc = Process.Start(psi);
-            if (proc is null) return (false, "No se pudo ejecutar schtasks.exe.");
+            if (proc is null) return (false, LocalizationService.T("error.schtasks_launch"));
             proc.WaitForExit(5000);
 
             if (proc.ExitCode == 0)
@@ -209,7 +209,7 @@ public static class ElevationHelper
             }
 
             string err = proc.StandardError.ReadToEnd().Trim();
-            return (false, string.IsNullOrEmpty(err) ? "Error al registrar la tarea programada." : err);
+            return (false, string.IsNullOrEmpty(err) ? LocalizationService.T("error.task_register") : err);
         }
         catch (Exception ex)
         {

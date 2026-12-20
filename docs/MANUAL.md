@@ -2,7 +2,7 @@
   <img src="assets/icon.png" width="96" height="96" alt="LANSwitch" />
 </p>
 
-# Manual de usuario de LANSwitch v1.0.0
+# Manual de usuario de LANSwitch v1.0.1
 
 Guía completa de instalación, configuración y uso diario de **LANSwitch**.
 
@@ -51,12 +51,13 @@ Cuando conmutas con LANSwitch:
 ## 3. Instalación y actualización
 
 ### Primera instalación
-1. Ejecuta **`LANSwitch-Setup-1.0.0.exe`**.
-2. Acepta el único aviso de Control de cuentas de usuario (UAC) de Windows.
-3. En el asistente (en español), elige las opciones adicionales que desees:
+1. Ejecuta **`LANSwitch-Setup-1.0.1.exe`**.
+2. El instalador detecta automáticamente el idioma de Windows (Español o Inglés) y lo deja configurado por defecto en LANSwitch la primera vez que se instala.
+3. Acepta el único aviso de Control de cuentas de usuario (UAC) de Windows.
+4. En el asistente, elige las opciones adicionales que desees:
    - **Iniciar automáticamente con Windows (con permisos elevados, sin avisos UAC)** *(activada por defecto)*.
    - **Crear acceso directo en el escritorio** *(opcional)*.
-4. Al finalizar, puedes dejar marcada **Iniciar LANSwitch** para abrirla al momento.
+5. Al finalizar, puedes dejar marcada **Iniciar LANSwitch** para abrirla al momento.
 
 > **Consejo para Windows 11:** si el icono no aparece directamente junto al reloj, pulsa la flecha **`⌃`** (*Mostrar iconos ocultos*) y arrastra el icono **Y** de LANSwitch hacia la barra principal para tenerlo siempre visible a 1 clic.
 
@@ -147,9 +148,15 @@ Si tu equipo tiene más tarjetas de red (VPN, VirtualBox, VMware, Bluetooth PAN,
 Pulsa el icono **`⚙`** en la cabecera de la ventana principal para abrir **Configuración**. Puedes arrastrar la ventana desde su cabecera y cerrarla con **`×`** o **`Esc`**.
 
 <p align="center">
-  <img src="assets/settings-dark.png" width="46%" alt="Ventana de Configuración en tema oscuro" />
+  <img src="assets/settings-dark.png" width="46%" alt="Ventana de Configuración en tema oscuro (Español)" />
   &nbsp;&nbsp;
-  <img src="assets/settings-light.png" width="46%" alt="Ventana de Configuración en tema claro" />
+  <img src="assets/settings-light.png" width="46%" alt="Ventana de Configuración en tema claro (Español)" />
+</p>
+
+<p align="center">
+  <img src="assets/settings-en.png" width="46%" alt="Settings window in English" />
+  &nbsp;&nbsp;
+  <img src="assets/popup-en-dark.png" width="46%" alt="Main popup in English" />
 </p>
 
 ### Opciones disponibles
@@ -159,12 +166,30 @@ Pulsa el icono **`⚙`** en la cabecera de la ventana principal para abrir **Con
   - Si eliges el mismo adaptador en ambos lados, la app mostrará un aviso al pulsar **Guardar**.
 - **Preferencias**:
   - **Tema de la ventana**: selector segmentado **`Auto | Oscuro | Claro`**. Incluye vista previa en vivo al instante; si pulsas **Cancelar**, se descarta el cambio.
+  - **Idioma**: desplegable con **`Auto (Windows)`**, **`English`**, **`Español`** y cualquier idioma adicional que añadas. También muestra vista previa en vivo (y se revierte si pulsas **Cancelar**).
   - **Iniciar con Windows (sin avisos UAC)**: habilita o deshabilita el arranque automático al iniciar sesión usando la tarea programada `\LANSwitch`.
     - Incluso si desactivas el inicio automático, las aperturas manuales desde el menú Inicio o el escritorio seguirán arrancando sin avisos UAC.
 - **Botones inferiores**:
   - **`Cancelar`**: cierra sin guardar cambios.
   - **`Guardar`**: aplica y guarda tu configuración en `%LocalAppData%\LANSwitch\config.json`.
-  - A la izquierda se muestra discretamente la versión instalada (`LANSwitch v1.0.0`).
+  - A la izquierda se muestra discretamente la versión instalada (`LANSwitch v1.0.1`).
+
+### Añadir un nuevo idioma (extensible sin recompilar)
+Los textos de la aplicación se cargan desde archivos JSON con esta estructura:
+
+```json
+{
+  "meta": { "code": "fr", "nativeName": "Français" },
+  "strings": {
+    "settings.title": "Paramètres",
+    ...
+  }
+}
+```
+
+Puedes añadir un idioma nuevo copiando `src/LANSwitch/Resources/lang/en.json` y traduciendo los valores de `strings`:
+- **Sin recompilar (local)**: coloca el archivo `<codigo>.json` en `C:\Program Files\LANSwitch\lang\` o en `%LocalAppData%\LANSwitch\lang\` y aparecerá automáticamente en el desplegable **Idioma**.
+- **Integrado en el binario (contribución)**: añádelo a `src/LANSwitch/Resources/lang/<codigo>.json`; el `.csproj` lo embebe automáticamente al compilar. Cualquier clave que falte usa inglés (`en`) como respaldo.
 
 ---
 
@@ -228,7 +253,7 @@ Basta con pulsar **`Autorizar`** para reiniciar esa sesión con permisos de admi
 Requisitos: **.NET 8 SDK (`x64`)** e **Inno Setup 6**.
 
 ```powershell
-# Compila Release win-x64 (autónomo) y genera dist\LANSwitch-Setup-1.0.0.exe
+# Compila Release win-x64 (autónomo) y genera dist\LANSwitch-Setup-1.0.1.exe
 .\build.ps1
 
 # Compila versión ligera dependiente de .NET 8 Desktop Runtime
@@ -245,5 +270,7 @@ Estructura principal del repositorio:
 - `src/LANSwitch/UI/DuoPopupForm.cs`: ventana principal pintada con GDI+ de doble búfer.
 - `src/LANSwitch/UI/SettingsForm.cs`: diálogo de configuración con el mismo sistema visual.
 - `src/LANSwitch/UI/TrayAppContext.cs`: ciclo de vida del icono de bandeja, eventos de red y protección frente a callbacks tardíos.
+- `src/LANSwitch/Services/LocalizationService.cs`: carga de packs de idioma embebidos y externos (`*.json`) con respaldo automático a inglés.
+- `src/LANSwitch/Resources/lang/`: archivos de idioma (`en.json`, `es.json`, extensible con nuevos `*.json`).
 - `scripts/generate-icons.ps1`: generador vectorial de iconos `.ico` multi-resolución.
 - `installer/LANSwitch.iss`: script de Inno Setup 6 (instalación en `Program Files`, actualización sin desinstalar y tarea programada).

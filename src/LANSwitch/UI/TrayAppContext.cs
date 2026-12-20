@@ -30,6 +30,7 @@ public sealed class TrayAppContext : ApplicationContext
     {
         _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
         _config = AppConfig.Load();
+        LocalizationService.Initialize(_config.Language);
         _palette = ThemeHelper.GetPalette(ThemeHelper.ResolveDark(_config.Theme));
 
         _popup = new DuoPopupForm(_palette);
@@ -188,7 +189,7 @@ public sealed class TrayAppContext : ApplicationContext
         if (_isSwitching)
         {
             iconState = TrayIconState.Switching;
-            tooltip = "LANSwitch — Conmutando…";
+            tooltip = LocalizationService.T("tray.switching");
         }
         else
         {
@@ -196,17 +197,17 @@ public sealed class TrayAppContext : ApplicationContext
             if (active is null)
             {
                 iconState = TrayIconState.Off;
-                tooltip = "LANSwitch — Sin conexión del par";
+                tooltip = LocalizationService.T("tray.no_connection");
             }
             else if (active.Kind == AdapterKind.WiFi)
             {
                 iconState = TrayIconState.WiFi;
-                tooltip = $"LANSwitch — {active.Name} ({active.FormattedSpeed})";
+                tooltip = LocalizationService.T("tray.active", active.Name, active.FormattedSpeed);
             }
             else
             {
                 iconState = TrayIconState.Ethernet;
-                tooltip = $"LANSwitch — {active.Name} ({active.FormattedSpeed})";
+                tooltip = LocalizationService.T("tray.active", active.Name, active.FormattedSpeed);
             }
         }
 
@@ -257,7 +258,7 @@ public sealed class TrayAppContext : ApplicationContext
         // Avoid dropping the link unnecessarily if already exclusively enabled.
         if (target.IsEnabled && !other.IsEnabled)
         {
-            _statusMessage = $"{target.Name} ya está activo";
+            _statusMessage = LocalizationService.T("status.already_active", target.Name);
             _statusIsError = false;
             ResolvePairAndUpdateUI();
             return;
@@ -265,7 +266,7 @@ public sealed class TrayAppContext : ApplicationContext
 
         if (!ElevationHelper.IsElevated)
         {
-            _statusMessage = "Pulsa «Autorizar» para activar el cambio.";
+            _statusMessage = LocalizationService.T("status.click_authorize");
             _statusIsError = true;
             ResolvePairAndUpdateUI();
             if (!_popup.Visible)
@@ -278,7 +279,7 @@ public sealed class TrayAppContext : ApplicationContext
         int generation = ++_switchGeneration;
         _isSwitching = true;
         _statusIsError = false;
-        _statusMessage = $"Preparando cambio a {target.Name}…";
+        _statusMessage = LocalizationService.T("status.preparing", target.Name);
         ResolvePairAndUpdateUI();
 
         // Guard against late async Progress<T> callbacks arriving after the switch already completed.
@@ -322,7 +323,10 @@ public sealed class TrayAppContext : ApplicationContext
                 _config.PairAGuid = dlg.SelectedPairAGuid;
                 _config.PairBGuid = dlg.SelectedPairBGuid;
                 _config.Theme = dlg.SelectedTheme;
+                _config.Language = dlg.SelectedLanguage;
                 _config.Save();
+
+                LocalizationService.SetLanguage(_config.Language);
 
                 if (dlg.AutoStartChanged)
                 {

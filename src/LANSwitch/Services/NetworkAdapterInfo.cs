@@ -29,8 +29,8 @@ public sealed class NetworkAdapterInfo
     {
         get
         {
-            if (!IsEnabled) return "Deshabilitado";
-            if (!IsConnected) return "Sin enlace";
+            if (!IsEnabled) return LocalizationService.T("adapter.state.disabled");
+            if (!IsConnected) return LocalizationService.T("adapter.state.no_link");
             if (LinkSpeedBps >= 1_000_000_000UL)
             {
                 double gbps = LinkSpeedBps / 1_000_000_000.0;
@@ -44,17 +44,17 @@ public sealed class NetworkAdapterInfo
             {
                 return $"{LinkSpeedBps / 1_000.0:0} Kbps";
             }
-            return "Conectado";
+            return LocalizationService.T("adapter.state.connected");
         }
     }
 
     public string ShortKindLabel => Kind switch
     {
-        AdapterKind.Ethernet => "ETH",
-        AdapterKind.WiFi => "Wi-Fi",
-        AdapterKind.Bluetooth => "BT",
-        AdapterKind.VirtualOrVpn => "Virtual",
-        _ => "Red"
+        AdapterKind.Ethernet => LocalizationService.T("adapter.kind.ethernet"),
+        AdapterKind.WiFi => LocalizationService.T("adapter.kind.wifi"),
+        AdapterKind.Bluetooth => LocalizationService.T("adapter.kind.bluetooth"),
+        AdapterKind.VirtualOrVpn => LocalizationService.T("adapter.kind.virtual"),
+        _ => LocalizationService.T("adapter.kind.other")
     };
 }
 
