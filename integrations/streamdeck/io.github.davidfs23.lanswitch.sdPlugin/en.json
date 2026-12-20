@@ -1,0 +1,9 @@
+{
+  "Name": "LANSwitch",
+  "Description": "Switch between your configured LANSwitch network adapters with a live status icon.",
+  "Category": "LANSwitch",
+  "io.github.davidfs23.lanswitch.switch": {
+    "Name": "Switch Network",
+    "Tooltip": "Toggle between your configured LANSwitch adapters."
+  }
+}

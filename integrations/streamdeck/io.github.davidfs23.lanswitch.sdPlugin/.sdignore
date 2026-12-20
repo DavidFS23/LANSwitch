@@ -1,0 +1,6 @@
+# Extra files excluded from the packaged .streamDeckPlugin archive
+*.map
+*.ts
+*.log
+.DS_Store
+Thumbs.db

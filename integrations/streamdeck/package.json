@@ -1,0 +1,29 @@
+{
+  "name": "lanswitch-streamdeck-plugin",
+  "version": "1.0.0",
+  "description": "Official Elgato Stream Deck plugin for LANSwitch (single Switch action with live state icon).",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "icons": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/generate-icons.ps1",
+    "build": "rollup -c",
+    "watch": "rollup -c -w",
+    "validate": "streamdeck validate io.github.davidfs23.lanswitch.sdPlugin",
+    "pack": "streamdeck pack io.github.davidfs23.lanswitch.sdPlugin --output ../../dist --force",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@elgato/streamdeck": "^3.0.8"
+  },
+  "devDependencies": {
+    "@elgato/cli": "^1.10.7",
+    "@rollup/plugin-commonjs": "^28.0.0",
+    "@rollup/plugin-node-resolve": "^16.0.0",
+    "@rollup/plugin-typescript": "^12.1.2",
+    "@types/node": "^22.0.0",
+    "rollup": "^4.30.0",
+    "tslib": "^2.8.1",
+    "typescript": "^5.7.2"
+  }
+}

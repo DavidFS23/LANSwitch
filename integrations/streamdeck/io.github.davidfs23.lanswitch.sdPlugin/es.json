@@ -1,0 +1,9 @@
+{
+  "Name": "LANSwitch",
+  "Description": "Conmuta entre los adaptadores de red configurados en LANSwitch con icono de estado en vivo.",
+  "Category": "LANSwitch",
+  "io.github.davidfs23.lanswitch.switch": {
+    "Name": "Conmutar red",
+    "Tooltip": "Alterna entre los dos adaptadores configurados en LANSwitch."
+  }
+}

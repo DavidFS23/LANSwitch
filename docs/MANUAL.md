@@ -2,7 +2,7 @@
   <img src="assets/icon.png" width="96" height="96" alt="LANSwitch" />
 </p>
 
-# Manual de usuario de LANSwitch v1.0.1
+# Manual de usuario de LANSwitch v1.1.1
 
 Guía completa de instalación, configuración y uso diario de **LANSwitch**.
 
@@ -17,9 +17,10 @@ Guía completa de instalación, configuración y uso diario de **LANSwitch**.
 7. [Configuración](#7-configuración)
 8. [Permisos de administrador y arranque sin UAC](#8-permisos-de-administrador-y-arranque-sin-uac)
 9. [Atajos de teclado](#9-atajos-de-teclado)
-10. [Desinstalación](#10-desinstalación)
-11. [Solución de problemas frecuentes](#11-solución-de-problemas-frecuentes)
-12. [Compilación para desarrolladores](#12-compilación-para-desarrolladores)
+10. [Integración con Elgato Stream Deck](#10-integración-con-elgato-stream-deck)
+11. [Desinstalación](#11-desinstalación)
+12. [Solución de problemas frecuentes](#12-solución-de-problemas-frecuentes)
+13. [Compilación para desarrolladores](#13-compilación-para-desarrolladores)
 
 ---
 
@@ -51,7 +52,7 @@ Cuando conmutas con LANSwitch:
 ## 3. Instalación y actualización
 
 ### Primera instalación
-1. Ejecuta **`LANSwitch-Setup-1.0.1.exe`**.
+1. Ejecuta **`LANSwitch-Setup-1.1.1.exe`**.
 2. El instalador detecta automáticamente el idioma de Windows (Español o Inglés) y lo deja configurado por defecto en LANSwitch la primera vez que se instala.
 3. Acepta el único aviso de Control de cuentas de usuario (UAC) de Windows.
 4. En el asistente, elige las opciones adicionales que desees:
@@ -172,7 +173,7 @@ Pulsa el icono **`⚙`** en la cabecera de la ventana principal para abrir **Con
 - **Botones inferiores**:
   - **`Cancelar`**: cierra sin guardar cambios.
   - **`Guardar`**: aplica y guarda tu configuración en `%LocalAppData%\LANSwitch\config.json`.
-  - A la izquierda se muestra discretamente la versión instalada (`LANSwitch v1.0.1`).
+  - A la izquierda se muestra discretamente la versión instalada (`LANSwitch v1.1.1`).
 
 ### Añadir un nuevo idioma (extensible sin recompilar)
 Los textos de la aplicación se cargan desde archivos JSON con esta estructura:
@@ -225,7 +226,27 @@ Basta con pulsar **`Autorizar`** para reiniciar esa sesión con permisos de admi
 
 ---
 
-## 10. Desinstalación
+## 10. Integración con Elgato Stream Deck
+
+A partir de **LANSwitch v1.1.1**, la aplicación expone un canal local seguro (Named Pipe restringida a tu usuario) para que el plugin oficial de Stream Deck conmute tu par de adaptadores y muestre el icono de estado en vivo.
+
+### Requisitos e instalación
+1. Instala o actualiza **LANSwitch v1.1.1+** y mantenla ejecutándose (elevada, sin avisos UAC tras el instalador).
+2. Haz doble clic en **`LANSwitch-StreamDeck-<version>.streamDeckPlugin`** para instalarlo en Elgato Stream Deck (`7.1+`).
+3. En la aplicación Stream Deck, busca la categoría **LANSwitch** y arrastra la acción **`Conmutar red`** (`Switch Network`) a una tecla.
+
+### Estados del icono en la tecla
+- **Azul**: adaptador Ethernet activo.
+- **Verde**: adaptador Wi-Fi activo.
+- **Ámbar**: conmutación en curso.
+- **Rojo tachado**: ningún adaptador del par activo.
+- **Gris tenue**: LANSwitch no está abierto (o tienes instalada una versión anterior a `1.1.1`).
+
+Si pulsas la tecla y aparece el triángulo de alerta, comprueba que LANSwitch esté abierta, con el par configurado y con permisos de administrador. Tienes todos los detalles técnicos, compilación y versionado independiente en [`integrations/streamdeck/README.md`](../integrations/streamdeck/README.md).
+
+---
+
+## 11. Desinstalación
 
 1. Abre **Configuración de Windows → Aplicaciones → Aplicaciones instaladas** (o *Panel de control → Desinstalar un programa*).
 2. Busca **LANSwitch** y pulsa **Desinstalar**.
@@ -238,7 +259,7 @@ Basta con pulsar **`Autorizar`** para reiniciar esa sesión con permisos de admi
 
 ---
 
-## 11. Solución de problemas frecuentes
+## 12. Solución de problemas frecuentes
 
 - **No veo el icono en la barra de tareas**: pulsa `⌃` (área de iconos ocultos junto al reloj) y arrástralo fuera para fijarlo.
 - **Al abrir la app me vuelve a pedir permisos de administrador**: asegúrate de estar ejecutando la copia instalada en `C:\Program Files\LANSwitch\LANSwitch.exe` y de no haber eliminado la tarea `\LANSwitch` en el Programador de tareas. Reinstalar la última versión vuelve a crear la tarea limpia.
@@ -248,12 +269,12 @@ Basta con pulsar **`Autorizar`** para reiniciar esa sesión con permisos de admi
 
 ---
 
-## 12. Compilación para desarrolladores
+## 13. Compilación para desarrolladores
 
 Requisitos: **.NET 8 SDK (`x64`)** e **Inno Setup 6**.
 
 ```powershell
-# Compila Release win-x64 (autónomo) y genera dist\LANSwitch-Setup-1.0.1.exe
+# Compila Release win-x64 (autónomo) y genera dist\LANSwitch-Setup-1.1.1.exe
 .\build.ps1
 
 # Compila versión ligera dependiente de .NET 8 Desktop Runtime
@@ -263,14 +284,18 @@ Requisitos: **.NET 8 SDK (`x64`)** e **Inno Setup 6**.
 .\build.ps1 -RegenerateIcons
 ```
 
+*(Para compilar y empaquetar el plugin de Stream Deck de forma independiente, consulta [`integrations/streamdeck/README.md`](../integrations/streamdeck/README.md).)*
+
 Estructura principal del repositorio:
 - `src/LANSwitch/Program.cs`: punto de entrada, mutex de instancia única y delegación a la tarea elevada.
 - `src/LANSwitch/Services/NetworkService.cs`: lectura CIM nativa (`Win32_NetworkAdapter`, `MSFT_NetAdapter`, `MSFT_NetConnectionProfile`) y conmutación exclusiva con reversión automática.
+- `src/LANSwitch/Services/IpcServer.cs`: servidor Named Pipe local (JSON por líneas) para integraciones como Stream Deck.
 - `src/LANSwitch/Services/ElevationHelper.cs`: comprobación de privilegios y gestión del XML de la tarea programada `\LANSwitch`.
 - `src/LANSwitch/UI/DuoPopupForm.cs`: ventana principal pintada con GDI+ de doble búfer.
 - `src/LANSwitch/UI/SettingsForm.cs`: diálogo de configuración con el mismo sistema visual.
-- `src/LANSwitch/UI/TrayAppContext.cs`: ciclo de vida del icono de bandeja, eventos de red y protección frente a callbacks tardíos.
+- `src/LANSwitch/UI/TrayAppContext.cs`: ciclo de vida del icono de bandeja, eventos de red, publicación IPC y protección frente a callbacks tardíos.
 - `src/LANSwitch/Services/LocalizationService.cs`: carga de packs de idioma embebidos y externos (`*.json`) con respaldo automático a inglés.
 - `src/LANSwitch/Resources/lang/`: archivos de idioma (`en.json`, `es.json`, extensible con nuevos `*.json`).
 - `scripts/generate-icons.ps1`: generador vectorial de iconos `.ico` multi-resolución.
 - `installer/LANSwitch.iss`: script de Inno Setup 6 (instalación en `Program Files`, actualización sin desinstalar y tarea programada).
+- `integrations/streamdeck/`: plugin oficial de Elgato Stream Deck en TypeScript/Node.js con versionado independiente.

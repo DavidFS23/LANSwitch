@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Versión-1.0.1-38bdf8?style=flat-square" alt="Versión 1.0.1" />
+  <img src="https://img.shields.io/badge/Versión-1.1.1-38bdf8?style=flat-square" alt="Versión 1.1.1" />
   <img src="https://img.shields.io/badge/Plataforma-Windows%2010%20%2F%2011%20(x64)-0078D4?style=flat-square" alt="Windows 10/11 x64" />
   <img src="https://img.shields.io/badge/Idiomas-ES%20%7C%20EN%20(extensible)-a78bfa?style=flat-square" alt="Español e Inglés extensibles" />
   <img src="https://img.shields.io/badge/Runtime-Autónomo%20(.NET%208)-4ade80?style=flat-square" alt="Self-contained .NET 8" />
@@ -62,7 +62,7 @@
 
 ## Uso rápido
 
-1. Ejecuta el instalador `LANSwitch-Setup-1.0.1.exe` (se instala en `C:\Program Files\LANSwitch` y detecta el idioma del sistema operativo).
+1. Ejecuta el instalador `LANSwitch-Setup-1.1.1.exe` (se instala en `C:\Program Files\LANSwitch` y detecta el idioma del sistema operativo).
 2. **Clic izquierdo** en el icono **Y** de la bandeja → conmuta directamente entre tus dos adaptadores configurados.
 3. **Clic derecho** en el icono **Y** → abre o cierra la ventana principal:
    - Pulsa una tarjeta o **`⇄`** para conmutar.
@@ -82,7 +82,7 @@ Requisitos para compilar en Windows:
 - [Inno Setup 6](https://jrsoftware.org/isinfo.php)
 
 ```powershell
-# Genera el instalador autónomo en dist\LANSwitch-Setup-1.0.1.exe
+# Genera el instalador autónomo en dist\LANSwitch-Setup-1.1.1.exe
 .\build.ps1
 
 # Opcional: versión ligera dependiente del runtime .NET 8 instalado en el equipo
@@ -91,6 +91,12 @@ Requisitos para compilar en Windows:
 # Opcional: regenerar los archivos .ico multi-resolución desde el script vectorial
 .\build.ps1 -RegenerateIcons
 ```
+
+---
+
+## Integraciones
+
+- **Elgato Stream Deck** *(requiere LANSwitch `1.1.1+`)*: plugin oficial en TypeScript/Node.js con una única acción de conmutación e icono de estado en vivo, ubicado en [`integrations/streamdeck/`](integrations/streamdeck/README.md) (con versionado independiente). Se empaqueta como `.streamDeckPlugin` ejecutando `.\integrations\streamdeck\build.ps1`; para instalarlo, basta con hacer doble clic sobre `dist\LANSwitch-StreamDeck-<version>.streamDeckPlugin`.
 
 ---
 

@@ -15,6 +15,7 @@ public sealed class TrayAppContext : ApplicationContext
     private readonly SynchronizationContext _uiContext;
     private readonly System.Windows.Forms.Timer _refreshDebounceTimer;
     private readonly System.Windows.Forms.Timer _postSwitchTimer;
+    private readonly IpcServer _ipcServer;
 
     private IReadOnlyList<NetworkAdapterInfo> _adapters = [];
     private NetworkAdapterInfo? _pairA;
@@ -71,6 +72,9 @@ public sealed class TrayAppContext : ApplicationContext
         NetworkChange.NetworkAddressChanged += OnSystemNetworkChanged;
         NetworkChange.NetworkAvailabilityChanged += OnSystemNetworkChanged;
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+
+        _ipcServer = new IpcServer(OnIpcSwapRequested);
+        _ipcServer.Start();
 
         _ = InitializeAsync(showPopupOnStart);
     }
@@ -214,6 +218,79 @@ public sealed class TrayAppContext : ApplicationContext
         // NotifyIcon.Text limit is 63 chars on Windows.
         _notifyIcon.Text = tooltip.Length > 63 ? tooltip[..63] : tooltip;
         _notifyIcon.Icon = _icons.GetTrayIcon(iconState, lightTaskbar);
+
+        PublishIpcState(iconState);
+    }
+
+    private void PublishIpcState(TrayIconState iconState)
+    {
+        string state = iconState switch
+        {
+            TrayIconState.Ethernet => "ethernet",
+            TrayIconState.WiFi => "wifi",
+            TrayIconState.Switching => "switching",
+            _ => "off"
+        };
+        var active = GetPrimaryActiveAdapter();
+        _ipcServer.PublishState(IpcStateSnapshot.Create(
+            state: state,
+            isSwitching: _isSwitching,
+            isElevated: ElevationHelper.IsElevated,
+            pairConfigured: _pairA is not null && _pairB is not null,
+            activeName: active?.Name,
+            activeSpeed: active?.FormattedSpeed,
+            pairAName: _pairA?.Name,
+            pairBName: _pairB?.Name));
+    }
+
+    private void OnIpcSwapRequested(IpcServer.IpcClientSession session)
+    {
+        _uiContext.Post(_ => _ = HandleIpcSwapAsync(session), null);
+    }
+
+    private async Task HandleIpcSwapAsync(IpcServer.IpcClientSession session)
+    {
+        if (_pairA is null || _pairB is null)
+        {
+            session.SendError("unconfigured", LocalizationService.T("adapter.unconfigured"));
+            if (!_popup.Visible)
+            {
+                ShowPopup();
+            }
+            return;
+        }
+
+        if (_isSwitching)
+        {
+            session.SendError("switch_in_progress", LocalizationService.T("error.switch_in_progress"));
+            return;
+        }
+
+        if (!ElevationHelper.IsElevated)
+        {
+            session.SendError("requires_elevation", LocalizationService.T("error.requires_elevation"));
+            _statusMessage = LocalizationService.T("status.click_authorize");
+            _statusIsError = true;
+            ResolvePairAndUpdateUI();
+            if (!_popup.Visible)
+            {
+                ShowPopup();
+            }
+            return;
+        }
+
+        var target = GetSwapTarget();
+        if (target is null)
+        {
+            session.SendError("unconfigured", LocalizationService.T("adapter.unconfigured"));
+            return;
+        }
+
+        var result = await SwitchToAdapterAsync(target);
+        if (result is not null && result.Outcome != SwitchOutcome.Success)
+        {
+            session.SendError("switch_failed", result.Message);
+        }
     }
 
     private NetworkAdapterInfo? GetPrimaryActiveAdapter()
@@ -249,9 +326,9 @@ public sealed class TrayAppContext : ApplicationContext
         }
     }
 
-    private async Task SwitchToAdapterAsync(NetworkAdapterInfo target)
+    private async Task<SwitchResult?> SwitchToAdapterAsync(NetworkAdapterInfo target)
     {
-        if (_isSwitching || _pairA is null || _pairB is null) return;
+        if (_isSwitching || _pairA is null || _pairB is null) return null;
 
         var other = MatchesGuid(target, _pairA.Guid) ? _pairB : _pairA;
 
@@ -261,7 +338,7 @@ public sealed class TrayAppContext : ApplicationContext
             _statusMessage = LocalizationService.T("status.already_active", target.Name);
             _statusIsError = false;
             ResolvePairAndUpdateUI();
-            return;
+            return new SwitchResult(SwitchOutcome.Success, _statusMessage);
         }
 
         if (!ElevationHelper.IsElevated)
@@ -273,7 +350,7 @@ public sealed class TrayAppContext : ApplicationContext
             {
                 ShowPopup();
             }
-            return;
+            return new SwitchResult(SwitchOutcome.RequiresElevation, LocalizationService.T("error.requires_elevation"));
         }
 
         int generation = ++_switchGeneration;
@@ -309,6 +386,7 @@ public sealed class TrayAppContext : ApplicationContext
         }
 
         await RefreshAdaptersAsync();
+        return result;
     }
 
     private void OpenSettings()
@@ -391,6 +469,7 @@ public sealed class TrayAppContext : ApplicationContext
 
             _refreshDebounceTimer.Dispose();
             _postSwitchTimer.Dispose();
+            _ipcServer.Dispose();
             _popup.Dispose();
             _notifyIcon.Dispose();
             _icons.Dispose();

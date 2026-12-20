@@ -1,0 +1,43 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "Name": "LANSwitch",
+  "Version": "1.0.0.0",
+  "Author": "DavidFS23",
+  "Description": "Switch between your configured LANSwitch network adapters with a live status icon.",
+  "UUID": "io.github.davidfs23.lanswitch",
+  "Category": "LANSwitch",
+  "CategoryIcon": "imgs/category",
+  "Icon": "imgs/plugin",
+  "CodePath": "bin/plugin.js",
+  "SDKVersion": 3,
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "Nodejs": {
+    "Version": "24"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Actions": [
+    {
+      "Name": "Switch Network",
+      "UUID": "io.github.davidfs23.lanswitch.switch",
+      "Icon": "imgs/actions/switch/icon",
+      "Tooltip": "Toggle between your configured LANSwitch adapters.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": true,
+      "States": [
+        {
+          "Image": "imgs/actions/switch/state-disconnected",
+          "TitleAlignment": "bottom"
+        }
+      ]
+    }
+  ]
+}

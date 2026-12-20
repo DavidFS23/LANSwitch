@@ -15,7 +15,7 @@ if ([string]::IsNullOrWhiteSpace($version)) {
 
 Write-Host "==> Building LANSwitch v$version" -ForegroundColor Cyan
 
-if ($RegenerateIcons -or -not (Test-Path (Join-Path $root 'src\LANSwitch\Assets\app.ico'))) {
+if ($RegenerateIcons -or -not (Test-Path (Join-Path $root 'src\LANSwitch\Assets\app.ico')) -or -not (Test-Path (Join-Path $root 'installer\assets\wizard-banner-100.png'))) {
     Write-Host "==> Generating multi-resolution icons" -ForegroundColor Cyan
     & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\generate-icons.ps1')
     if ($LASTEXITCODE -ne 0) { throw "Error al generar los iconos." }

@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.0.1"
+  #define AppVersion "1.1.1"
 #endif
 
 #ifndef PublishDir
@@ -27,6 +27,8 @@ AllowNoIcons=yes
 OutputDir={#OutputDir}
 OutputBaseFilename=LANSwitch-Setup-{#AppVersion}
 SetupIconFile=..\src\LANSwitch\Assets\app.ico
+WizardImageFile=assets\wizard-banner-100.png,assets\wizard-banner-200.png
+WizardSmallImageFile=assets\wizard-small-100.png,assets\wizard-small-200.png
 UninstallDisplayIcon={app}\LANSwitch.exe
 UninstallDisplayName=LANSwitch
 Compression=lzma2/ultra64
@@ -85,6 +87,82 @@ Filename: "{app}\LANSwitch.exe"; Parameters: "--show"; Description: "{cm:LaunchA
 Filename: "schtasks.exe"; Parameters: "/Delete /TN ""LANSwitch"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveAutoStartTask"
 
 [Code]
+const
+  HWND_TOPMOST = -1;
+  HWND_NOTOPMOST = -2;
+  SWP_NOSIZE = $0001;
+  SWP_NOMOVE = $0002;
+  SWP_SHOWWINDOW = $0040;
+
+function GetForegroundWindow(): HWND;
+  external 'GetForegroundWindow@user32.dll stdcall';
+function GetWindowThreadProcessId(hWnd: HWND; lpdwProcessId: Cardinal): Cardinal;
+  external 'GetWindowThreadProcessId@user32.dll stdcall';
+function GetCurrentThreadId(): Cardinal;
+  external 'GetCurrentThreadId@kernel32.dll stdcall';
+function AttachThreadInput(idAttach, idAttachTo: Cardinal; fAttach: BOOL): BOOL;
+  external 'AttachThreadInput@user32.dll stdcall';
+function SetForegroundWindow(hWnd: HWND): BOOL;
+  external 'SetForegroundWindow@user32.dll stdcall';
+function BringWindowToTop(hWnd: HWND): BOOL;
+  external 'BringWindowToTop@user32.dll stdcall';
+function SetWindowPos(hWnd: HWND; hWndInsertAfter: HWND; X, Y, cx, cy: Integer; uFlags: UINT): BOOL;
+  external 'SetWindowPos@user32.dll stdcall';
+
+var
+  PrevWizardOnShow: TNotifyEvent;
+  WizardBroughtToFront: Boolean;
+
+procedure BringWizardToForeground();
+var
+  FgWnd: HWND;
+  FgThread, CurThread: Cardinal;
+  Attached: Boolean;
+begin
+  BringToFrontAndRestore();
+  FgWnd := GetForegroundWindow();
+  FgThread := 0;
+  CurThread := GetCurrentThreadId();
+  Attached := False;
+
+  if (FgWnd <> 0) and (FgWnd <> WizardForm.Handle) then
+  begin
+    FgThread := GetWindowThreadProcessId(FgWnd, 0);
+    if (FgThread <> 0) and (FgThread <> CurThread) then
+      Attached := AttachThreadInput(CurThread, FgThread, True);
+  end;
+
+  try
+    // Toggle TOPMOST -> NOTOPMOST once so the elevated setup rises above all windows without staying pinned.
+    SetWindowPos(WizardForm.Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE or SWP_SHOWWINDOW);
+    SetWindowPos(WizardForm.Handle, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE or SWP_SHOWWINDOW);
+    BringWindowToTop(WizardForm.Handle);
+    SetForegroundWindow(WizardForm.Handle);
+  finally
+    if Attached then
+      AttachThreadInput(CurThread, FgThread, False);
+  end;
+end;
+
+procedure WizardFormOnShow(Sender: TObject);
+begin
+  if PrevWizardOnShow <> nil then
+    PrevWizardOnShow(Sender);
+
+  if not WizardBroughtToFront then
+  begin
+    WizardBroughtToFront := True;
+    BringWizardToForeground();
+  end;
+end;
+
+procedure InitializeWizard();
+begin
+  WizardBroughtToFront := False;
+  PrevWizardOnShow := WizardForm.OnShow;
+  WizardForm.OnShow := @WizardFormOnShow;
+end;
+
 procedure StopRunningApp();
 var
   ResultCode: Integer;

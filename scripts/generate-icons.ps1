@@ -284,3 +284,103 @@ Get-ChildItem -Path $outDir -Filter '*.ico' | Sort-Object Name | ForEach-Object 
     Write-Output ("OK {0} ({1} bytes, default {2}x{3})" -f $_.Name, $_.Length, $ico.Width, $ico.Height)
     $ico.Dispose()
 }
+
+# --- Installer wizard graphics (used by installer\LANSwitch.iss) ---
+$installerAssetsDir = Join-Path $PSScriptRoot '..\installer\assets'
+New-Item -ItemType Directory -Path $installerAssetsDir -Force | Out-Null
+
+function Write-WizardBannerPng {
+    param([string]$Path, [int]$Width, [int]$Height)
+
+    $bmp = New-Object System.Drawing.Bitmap($Width, $Height, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+    $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $g.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
+    $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+
+    $rect = New-Object System.Drawing.RectangleF(0, 0, $Width, $Height)
+    $bgBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
+        $rect,
+        [System.Drawing.Color]::FromArgb(255, 19, 29, 46),
+        [System.Drawing.Color]::FromArgb(255, 9, 13, 24),
+        125.0
+    )
+    $g.FillRectangle($bgBrush, $rect)
+    $bgBrush.Dispose()
+
+    $sx = $Width / 240.0
+
+    # Subtle ambient sky & green glows behind the Y-switch icon
+    $glowBluePath = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $gbx = 76 * $sx; $gby = 152 * $sx; $gbr = 128 * $sx
+    $glowBluePath.AddEllipse($gbx - $gbr, $gby - $gbr, $gbr * 2, $gbr * 2)
+    $glowBlueBrush = New-Object System.Drawing.Drawing2D.PathGradientBrush($glowBluePath)
+    $glowBlueBrush.CenterColor = [System.Drawing.Color]::FromArgb(52, 56, 189, 248)
+    $glowBlueBrush.SurroundColors = @([System.Drawing.Color]::FromArgb(0, 56, 189, 248))
+    $g.FillPath($glowBlueBrush, $glowBluePath)
+    $glowBlueBrush.Dispose(); $glowBluePath.Dispose()
+
+    $glowGreenPath = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $ggx = 166 * $sx; $ggy = 168 * $sx; $ggr = 122 * $sx
+    $glowGreenPath.AddEllipse($ggx - $ggr, $ggy - $ggr, $ggr * 2, $ggr * 2)
+    $glowGreenBrush = New-Object System.Drawing.Drawing2D.PathGradientBrush($glowGreenPath)
+    $glowGreenBrush.CenterColor = [System.Drawing.Color]::FromArgb(40, 74, 222, 128)
+    $glowGreenBrush.SurroundColors = @([System.Drawing.Color]::FromArgb(0, 74, 222, 128))
+    $g.FillPath($glowGreenBrush, $glowGreenPath)
+    $glowGreenBrush.Dispose(); $glowGreenPath.Dispose()
+
+    # Right-edge subtle separator line
+    $sepPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(45, 148, 163, 184), [Math]::Max(1.0, 1.0 * $sx))
+    $g.DrawLine($sepPen, ($Width - 0.5), 0, ($Width - 0.5), $Height)
+    $sepPen.Dispose()
+
+    # Crisp LANSwitch Y-switch icon
+    $iconSize = [int]([Math]::Round(132 * $sx))
+    $iconBmp = Render-YSwitchFrame -Size $iconSize -Variant 'app'
+    $ix = [int]([Math]::Round(($Width - $iconSize) / 2.0))
+    $iy = [int]([Math]::Round(112 * $sx))
+    $g.DrawImage($iconBmp, $ix, $iy, $iconSize, $iconSize)
+    $iconBmp.Dispose()
+
+    # Language-neutral wordmark + accent bar
+    $font = New-Object System.Drawing.Font('Segoe UI', (20 * $sx), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+    $sf = New-Object System.Drawing.StringFormat
+    $sf.Alignment = [System.Drawing.StringAlignment]::Center
+    $sf.LineAlignment = [System.Drawing.StringAlignment]::Near
+    $textBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 241, 245, 249))
+    $g.DrawString('LANSwitch', $font, $textBrush, (New-Object System.Drawing.RectangleF(0, (268 * $sx), $Width, (38 * $sx))), $sf)
+    $textBrush.Dispose(); $font.Dispose(); $sf.Dispose()
+
+    $barW = 54 * $sx; $barH = [Math]::Max(2.0, 3.0 * $sx)
+    $barX = ($Width - $barW) / 2.0; $barY = 302 * $sx
+    $barRect = New-Object System.Drawing.RectangleF($barX, $barY, $barW, $barH)
+    $barBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
+        $barRect,
+        [System.Drawing.Color]::FromArgb(255, 56, 189, 248),
+        [System.Drawing.Color]::FromArgb(255, 74, 222, 128),
+        0.0
+    )
+    $barPath = New-RoundedRectPath -x $barX -y $barY -w $barW -h $barH -r ($barH / 2.0)
+    $g.FillPath($barBrush, $barPath)
+    $barBrush.Dispose(); $barPath.Dispose()
+
+    $bmp.Save($Path, [System.Drawing.Imaging.ImageFormat]::Png)
+    $g.Dispose()
+    $bmp.Dispose()
+    Write-Output ("OK {0} ({1}x{2})" -f $Path, $Width, $Height)
+}
+
+function Write-WizardSmallPng {
+    param([string]$Path, [int]$Size)
+    $bmp = Render-YSwitchFrame -Size $Size -Variant 'app'
+    $bmp.Save($Path, [System.Drawing.Imaging.ImageFormat]::Png)
+    $bmp.Dispose()
+    Write-Output ("OK {0} ({1}x{2})" -f $Path, $Size, $Size)
+}
+
+Write-WizardBannerPng -Path (Join-Path $installerAssetsDir 'wizard-banner-100.png') -Width 240 -Height 459
+Write-WizardBannerPng -Path (Join-Path $installerAssetsDir 'wizard-banner-200.png') -Width 480 -Height 918
+Write-WizardSmallPng -Path (Join-Path $installerAssetsDir 'wizard-small-100.png') -Size 116
+Write-WizardSmallPng -Path (Join-Path $installerAssetsDir 'wizard-small-200.png') -Size 232

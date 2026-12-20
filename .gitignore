@@ -4,6 +4,8 @@ obj/
 dist/
 publish/
 out/
+integrations/streamdeck/node_modules/
+integrations/streamdeck/*.sdPlugin/bin/
 
 # Visual Studio / Rider / VS Code
 .vs/
