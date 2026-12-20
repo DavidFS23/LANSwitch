@@ -1,5 +1,5 @@
 ﻿param(
-    [switch]$SelfContained,
+    [switch]$FrameworkDependent,
     [switch]$RegenerateIcons
 )
 
@@ -26,7 +26,9 @@ $distDir = Join-Path $root 'dist'
 if (Test-Path $publishDir) { Remove-Item $publishDir -Recurse -Force }
 New-Item -ItemType Directory -Path $distDir -Force | Out-Null
 
-$scArg = if ($SelfContained) { 'true' } else { 'false' }
+# Self-contained by default so no external .NET runtime download is ever required.
+$selfContained = -not $FrameworkDependent
+$scArg = if ($selfContained) { 'true' } else { 'false' }
 $csproj = Join-Path $root 'src\LANSwitch\LANSwitch.csproj'
 
 Write-Host "==> Publishing (SelfContained=$scArg)" -ForegroundColor Cyan
@@ -54,7 +56,7 @@ if (-not $iscc) {
 
 Write-Host "==> Compiling installer with Inno Setup: $iscc" -ForegroundColor Cyan
 $issPath = Join-Path $root 'installer\LANSwitch.iss'
-$issSelfContained = if ($SelfContained) { '1' } else { '0' }
+$issSelfContained = if ($selfContained) { '1' } else { '0' }
 & $iscc "/DAppVersion=$version" "/DPublishDir=$publishDir" "/DOutputDir=$distDir" "/DIsSelfContained=$issSelfContained" $issPath
 if ($LASTEXITCODE -ne 0) { throw "Error al compilar el instalador con Inno Setup." }
 

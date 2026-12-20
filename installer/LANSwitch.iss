@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.0.1"
+  #define AppVersion "0.0.2"
 #endif
 
 #ifndef PublishDir
@@ -11,7 +11,7 @@
 #endif
 
 #ifndef IsSelfContained
-  #define IsSelfContained "0"
+  #define IsSelfContained "1"
 #endif
 
 [Setup]
@@ -92,6 +92,7 @@ end;
 function IsDotNet8DesktopInstalled(): Boolean;
 var
   FoundNames: TArrayOfString;
+  FindRec: TFindRec;
   I: Integer;
 begin
   Result := False;
@@ -106,18 +107,34 @@ begin
       end;
     end;
   end;
-  if not Result then
+  if RegGetValueNames(HKLM64, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App', FoundNames) then
   begin
-    if RegGetValueNames(HKLM64, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App', FoundNames) then
+    for I := 0 to GetArrayLength(FoundNames) - 1 do
     begin
-      for I := 0 to GetArrayLength(FoundNames) - 1 do
+      if Pos('8.', FoundNames[I]) = 1 then
       begin
-        if Pos('8.', FoundNames[I]) = 1 then
-        begin
-          Result := True;
-          Exit;
-        end;
+        Result := True;
+        Exit;
       end;
+    end;
+  end;
+  if RegGetValueNames(HKLM32, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App', FoundNames) then
+  begin
+    for I := 0 to GetArrayLength(FoundNames) - 1 do
+    begin
+      if Pos('8.', FoundNames[I]) = 1 then
+      begin
+        Result := True;
+        Exit;
+      end;
+    end;
+  end;
+  if FindFirst(ExpandConstant('{commonpf64}\dotnet\shared\Microsoft.WindowsDesktop.App\8.*'), FindRec) then
+  begin
+    try
+      Result := True;
+    finally
+      FindClose(FindRec);
     end;
   end;
 end;
