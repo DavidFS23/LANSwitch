@@ -1,3 +1,5 @@
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 using System.Reflection;
 using LANSwitch.Config;
 using LANSwitch.Services;
@@ -6,19 +8,73 @@ namespace LANSwitch.UI;
 
 public sealed class SettingsForm : Form
 {
-    private readonly ComboBox _pairACombo;
-    private readonly ComboBox _pairBCombo;
-    private readonly ComboBox _themeCombo;
-    private readonly CheckBox _middleClickCheck;
-    private readonly CheckBox _autoStartCheck;
-    private readonly bool _initialAutoStart;
+    private const int FormWidthDip = 468;
 
-    public string? SelectedPairAGuid => (_pairACombo.SelectedItem as AdapterChoice)?.Guid;
-    public string? SelectedPairBGuid => (_pairBCombo.SelectedItem as AdapterChoice)?.Guid;
-    public ThemeMode SelectedTheme => (ThemeMode)_themeCombo.SelectedIndex;
-    public bool MiddleClickToggle => _middleClickCheck.Checked;
-    public bool AutoStartRequested => _autoStartCheck.Checked;
-    public bool AutoStartChanged => _autoStartCheck.Checked != _initialAutoStart;
+    private readonly IReadOnlyList<NetworkAdapterInfo> _adapters;
+    private readonly bool _initialAutoStart;
+    private readonly bool _isElevated;
+    private readonly string _versionText;
+
+    private ThemePalette _palette;
+    private string? _pairAGuid;
+    private string? _pairBGuid;
+    private ThemeMode _themeMode;
+    private bool _middleClick;
+    private bool _autoStart;
+    private string _validationError = string.Empty;
+
+    private HitTarget _hover = HitTarget.None;
+    private bool _dragging;
+    private Point _dragOffset;
+
+    private Rectangle _headerRect;
+    private Rectangle _closeRect;
+    private Rectangle _pairCardRect;
+    private Rectangle _dropARect;
+    private Rectangle _dropBRect;
+    private Rectangle _prefsCardRect;
+    private Rectangle _segTrackRect;
+    private Rectangle _segAutoRect;
+    private Rectangle _segDarkRect;
+    private Rectangle _segLightRect;
+    private Rectangle _rowMidClickRect;
+    private Rectangle _switchMidClickRect;
+    private Rectangle _rowAutoStartRect;
+    private Rectangle _switchAutoStartRect;
+    private Rectangle _cancelRect;
+    private Rectangle _saveRect;
+
+    private Font _titleFont = null!;
+    private Font _sectionFont = null!;
+    private Font _labelFont = null!;
+    private Font _valueFont = null!;
+    private Font _smallFont = null!;
+    private Font _buttonFont = null!;
+    private Font _buttonBoldFont = null!;
+
+    private ContextMenuStrip? _activeDropMenu;
+
+    public string? SelectedPairAGuid => _pairAGuid;
+    public string? SelectedPairBGuid => _pairBGuid;
+    public ThemeMode SelectedTheme => _themeMode;
+    public bool MiddleClickToggle => _middleClick;
+    public bool AutoStartRequested => _autoStart;
+    public bool AutoStartChanged => _autoStart != _initialAutoStart;
+
+    private enum HitTarget
+    {
+        None,
+        Close,
+        DropA,
+        DropB,
+        SegAuto,
+        SegDark,
+        SegLight,
+        RowMidClick,
+        RowAutoStart,
+        Cancel,
+        Save
+    }
 
     public SettingsForm(
         IReadOnlyList<NetworkAdapterInfo> adapters,
@@ -26,160 +82,279 @@ public sealed class SettingsForm : Form
         ThemePalette palette,
         Icon appIcon)
     {
+        _adapters = adapters;
+        _palette = palette;
+        _pairAGuid = config.PairAGuid;
+        _pairBGuid = config.PairBGuid;
+        _themeMode = config.Theme;
+        _middleClick = config.MiddleClickToggle;
+        _isElevated = ElevationHelper.IsElevated;
+        _initialAutoStart = ElevationHelper.IsAutoStartEnabled();
+        _autoStart = _initialAutoStart;
+        _versionText = $"LANSwitch v{Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.5"}";
+
         Text = "Configuración — LANSwitch";
         Icon = appIcon;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
+        FormBorderStyle = FormBorderStyle.None;
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(464, 384);
-        BackColor = palette.WindowBg;
-        ForeColor = palette.Foreground;
-        Font = new Font("Segoe UI", 9.25f, FontStyle.Regular, GraphicsUnit.Point);
+        AutoScaleMode = AutoScaleMode.None;
+        DoubleBuffered = true;
+        KeyPreview = true;
 
-        var choices = adapters
-            .Select(a => new AdapterChoice(a.Guid, $"[{a.ShortKindLabel}] {a.Name} — {a.Description}"))
-            .ToList();
+        SetStyle(ControlStyles.AllPaintingInWmPaint
+                 | ControlStyles.UserPaint
+                 | ControlStyles.OptimizedDoubleBuffer
+                 | ControlStyles.ResizeRedraw, true);
 
-        var root = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            Padding = new Padding(18, 16, 18, 14),
-            ColumnCount = 1,
-            RowCount = 10
-        };
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // 0: Label A
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // 1: Combo A
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // 2: Label B
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // 3: Combo B
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // 4: Label Tema
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // 5: Combo Tema
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // 6: Middle click checkbox
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // 7: Auto-start checkbox
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));  // 8: Flexible spacer
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // 9: Footer
-
-        root.Controls.Add(MakeLabel("Adaptador A (principal izquierdo)", palette.Muted), 0, 0);
-        _pairACombo = MakeCombo(choices, config.PairAGuid, palette);
-        root.Controls.Add(_pairACombo, 0, 1);
-
-        root.Controls.Add(MakeLabel("Adaptador B (principal derecho)", palette.Muted, topMargin: 10), 0, 2);
-        _pairBCombo = MakeCombo(choices, config.PairBGuid, palette);
-        root.Controls.Add(_pairBCombo, 0, 3);
-
-        root.Controls.Add(MakeLabel("Tema de la ventana", palette.Muted, topMargin: 10), 0, 4);
-        _themeCombo = new ComboBox
-        {
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            Dock = DockStyle.Top,
-            Margin = new Padding(0, 4, 0, 0),
-            BackColor = palette.CardBg,
-            ForeColor = palette.Foreground,
-            FlatStyle = FlatStyle.Flat
-        };
-        _themeCombo.Items.AddRange(["Automático (Windows)", "Oscuro", "Claro"]);
-        _themeCombo.SelectedIndex = Math.Clamp((int)config.Theme, 0, 2);
-        root.Controls.Add(_themeCombo, 0, 5);
-
-        _middleClickCheck = new CheckBox
-        {
-            Text = "Clic central en el icono de bandeja para conmutar directo",
-            Checked = config.MiddleClickToggle,
-            AutoSize = true,
-            Margin = new Padding(0, 14, 0, 4),
-            ForeColor = palette.Foreground
-        };
-        root.Controls.Add(_middleClickCheck, 0, 6);
-
-        _initialAutoStart = ElevationHelper.IsAutoStartEnabled();
-        _autoStartCheck = new CheckBox
-        {
-            Text = ElevationHelper.IsElevated
-                ? "Iniciar con Windows (sin avisos UAC)"
-                : "Iniciar con Windows (requiere administrador)",
-            Checked = _initialAutoStart,
-            Enabled = ElevationHelper.IsElevated,
-            AutoSize = true,
-            Margin = new Padding(0, 4, 0, 0),
-            ForeColor = ElevationHelper.IsElevated ? palette.Foreground : palette.Subtle
-        };
-        root.Controls.Add(_autoStartCheck, 0, 7);
-
-        // Footer row: version quietly on left, Cancel / Save on right
-        var footer = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 3,
-            AutoSize = true,
-            Margin = new Padding(0, 10, 0, 0)
-        };
-        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-
-        string ver = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.3";
-        var verLabel = new Label
-        {
-            Text = $"LANSwitch v{ver}",
-            AutoSize = true,
-            Anchor = AnchorStyles.Left,
-            ForeColor = palette.Subtle,
-            Font = new Font("Segoe UI", 8.25f, FontStyle.Regular, GraphicsUnit.Point)
-        };
-
-        var cancelBtn = new Button
-        {
-            Text = "Cancelar",
-            DialogResult = DialogResult.Cancel,
-            Width = 90,
-            Height = 32,
-            FlatStyle = FlatStyle.Flat,
-            BackColor = palette.CardBg,
-            ForeColor = palette.Foreground,
-            Margin = new Padding(0, 0, 8, 0)
-        };
-        cancelBtn.FlatAppearance.BorderColor = palette.CardBorder;
-
-        var saveBtn = new Button
-        {
-            Text = "Guardar",
-            Width = 90,
-            Height = 32,
-            FlatStyle = FlatStyle.Flat,
-            BackColor = palette.AccentEthernet,
-            ForeColor = palette.ButtonTextOnAccent,
-            Font = new Font("Segoe UI", 9.25f, FontStyle.Bold, GraphicsUnit.Point)
-        };
-        saveBtn.FlatAppearance.BorderSize = 0;
-        saveBtn.Click += OnSaveClick;
-
-        footer.Controls.Add(verLabel, 0, 0);
-        footer.Controls.Add(cancelBtn, 1, 0);
-        footer.Controls.Add(saveBtn, 2, 0);
-
-        root.Controls.Add(new Panel { Dock = DockStyle.Fill }, 0, 8);
-        root.Controls.Add(footer, 0, 9);
-
-        Controls.Add(root);
-        AcceptButton = saveBtn;
-        CancelButton = cancelBtn;
-
-        HandleCreated += (_, _) => ThemeHelper.ApplyWindowChrome(Handle, palette.IsDark);
+        RebuildFonts();
+        BackColor = _palette.WindowBg;
+        ForeColor = _palette.Foreground;
+        UpdateLayout();
     }
 
-    private void OnSaveClick(object? sender, EventArgs e)
+    protected override CreateParams CreateParams
     {
-        if (SelectedPairAGuid is not null && SelectedPairBGuid is not null
-            && string.Equals(SelectedPairAGuid, SelectedPairBGuid, StringComparison.OrdinalIgnoreCase))
+        get
         {
-            MessageBox.Show(
-                this,
-                "El Adaptador A y el Adaptador B deben ser distintos.",
-                "LANSwitch",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Warning);
+            const int CS_DROPSHADOW = 0x00020000;
+            var cp = base.CreateParams;
+            cp.ClassStyle |= CS_DROPSHADOW;
+            return cp;
+        }
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        ThemeHelper.ApplyWindowChrome(Handle, _palette.IsDark);
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+        RebuildFonts();
+        UpdateLayout();
+        Invalidate();
+    }
+
+    private int S(float dip) => (int)Math.Round(dip * (DeviceDpi / 96f));
+
+    private void RebuildFonts()
+    {
+        _titleFont?.Dispose();
+        _sectionFont?.Dispose();
+        _labelFont?.Dispose();
+        _valueFont?.Dispose();
+        _smallFont?.Dispose();
+        _buttonFont?.Dispose();
+        _buttonBoldFont?.Dispose();
+
+        _titleFont = new Font("Segoe UI", 10f, FontStyle.Bold, GraphicsUnit.Point);
+        _sectionFont = new Font("Segoe UI", 8.2f, FontStyle.Bold, GraphicsUnit.Point);
+        _labelFont = new Font("Segoe UI", 8.6f, FontStyle.Regular, GraphicsUnit.Point);
+        _valueFont = new Font("Segoe UI", 9.0f, FontStyle.Regular, GraphicsUnit.Point);
+        _smallFont = new Font("Segoe UI", 8.2f, FontStyle.Regular, GraphicsUnit.Point);
+        _buttonFont = new Font("Segoe UI", 9.0f, FontStyle.Regular, GraphicsUnit.Point);
+        _buttonBoldFont = new Font("Segoe UI", 9.0f, FontStyle.Bold, GraphicsUnit.Point);
+    }
+
+    private void UpdateLayout()
+    {
+        int pad = S(18);
+        int w = S(FormWidthDip);
+        int y = pad;
+
+        // Custom header bar
+        int headerH = S(30);
+        _headerRect = new Rectangle(0, 0, w, pad + headerH);
+        _closeRect = new Rectangle(w - pad - S(28), y + S(1), S(28), S(28));
+        y += headerH + S(14);
+
+        // Card 1: Par de conmutación
+        int cardPad = S(14);
+        int cardInnerW = w - pad * 2 - cardPad * 2;
+        int pairCardH = cardPad + S(18) + S(8) + S(18) + S(4) + S(38) + S(12) + S(18) + S(4) + S(38) + cardPad;
+        _pairCardRect = new Rectangle(pad, y, w - pad * 2, pairCardH);
+
+        int innerY = y + cardPad + S(18) + S(8) + S(18) + S(4);
+        _dropARect = new Rectangle(pad + cardPad, innerY, cardInnerW, S(38));
+        innerY += S(38) + S(12) + S(18) + S(4);
+        _dropBRect = new Rectangle(pad + cardPad, innerY, cardInnerW, S(38));
+        y += pairCardH + S(12);
+
+        // Card 2: Preferencias
+        int prefsCardH = cardPad + S(18) + S(10) + S(34) + S(14) + S(34) + S(6) + S(34) + cardPad;
+        _prefsCardRect = new Rectangle(pad, y, w - pad * 2, prefsCardH);
+
+        int prefY = y + cardPad + S(18) + S(10);
+        int segW = S(210);
+        int segX = _prefsCardRect.Right - cardPad - segW;
+        _segTrackRect = new Rectangle(segX, prefY, segW, S(34));
+        int segPad = S(3);
+        int eachW = (segW - segPad * 2) / 3;
+        _segAutoRect = new Rectangle(segX + segPad, prefY + segPad, eachW, S(34) - segPad * 2);
+        _segDarkRect = new Rectangle(_segAutoRect.Right, prefY + segPad, eachW, S(34) - segPad * 2);
+        _segLightRect = new Rectangle(_segDarkRect.Right, prefY + segPad, segX + segW - segPad - _segDarkRect.Right, S(34) - segPad * 2);
+
+        prefY += S(34) + S(14);
+        int swW = S(40);
+        int swH = S(22);
+        _rowMidClickRect = new Rectangle(pad + cardPad, prefY, cardInnerW, S(34));
+        _switchMidClickRect = new Rectangle(_rowMidClickRect.Right - swW, prefY + (S(34) - swH) / 2, swW, swH);
+
+        prefY += S(34) + S(6);
+        _rowAutoStartRect = new Rectangle(pad + cardPad, prefY, cardInnerW, S(34));
+        _switchAutoStartRect = new Rectangle(_rowAutoStartRect.Right - swW, prefY + (S(34) - swH) / 2, swW, swH);
+
+        y += prefsCardH + S(10);
+
+        if (!string.IsNullOrEmpty(_validationError))
+        {
+            y += S(22);
+        }
+
+        // Footer: exact same Y & height for Cancelar and Guardar (pixel-perfect alignment)
+        y += S(6);
+        int btnW = S(98);
+        int btnH = S(34);
+        int btnGap = S(10);
+        _saveRect = new Rectangle(w - pad - btnW, y, btnW, btnH);
+        _cancelRect = new Rectangle(_saveRect.Left - btnGap - btnW, y, btnW, btnH);
+
+        y += btnH + pad;
+        Size = new Size(w, y);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.KeyCode == Keys.Escape)
+        {
+            DialogResult = DialogResult.Cancel;
+            Close();
+            e.Handled = true;
+        }
+        else if (e.KeyCode == Keys.Enter)
+        {
+            TrySave();
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button != MouseButtons.Left) return;
+
+        if (_headerRect.Contains(e.Location) && !_closeRect.Contains(e.Location))
+        {
+            _dragging = true;
+            _dragOffset = e.Location;
+        }
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (_dragging)
+        {
+            Location = new Point(Left + e.X - _dragOffset.X, Top + e.Y - _dragOffset.Y);
+            return;
+        }
+
+        var target = HitTest(e.Location);
+        if (target != _hover)
+        {
+            _hover = target;
+            Cursor = target != HitTarget.None ? Cursors.Hand : Cursors.Default;
+            Invalidate();
+        }
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        _dragging = false;
+    }
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        base.OnMouseLeave(e);
+        if (_hover != HitTarget.None)
+        {
+            _hover = HitTarget.None;
+            Cursor = Cursors.Default;
+            Invalidate();
+        }
+    }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        if (e.Button != MouseButtons.Left) return;
+
+        switch (HitTest(e.Location))
+        {
+            case HitTarget.Close:
+            case HitTarget.Cancel:
+                DialogResult = DialogResult.Cancel;
+                Close();
+                break;
+            case HitTarget.DropA:
+                ShowAdapterDropdown(_dropARect, isSlotA: true);
+                break;
+            case HitTarget.DropB:
+                ShowAdapterDropdown(_dropBRect, isSlotA: false);
+                break;
+            case HitTarget.SegAuto:
+                PreviewTheme(ThemeMode.System);
+                break;
+            case HitTarget.SegDark:
+                PreviewTheme(ThemeMode.Dark);
+                break;
+            case HitTarget.SegLight:
+                PreviewTheme(ThemeMode.Light);
+                break;
+            case HitTarget.RowMidClick:
+                _middleClick = !_middleClick;
+                Invalidate(_rowMidClickRect);
+                break;
+            case HitTarget.RowAutoStart:
+                if (_isElevated)
+                {
+                    _autoStart = !_autoStart;
+                    Invalidate(_rowAutoStartRect);
+                }
+                break;
+            case HitTarget.Save:
+                TrySave();
+                break;
+        }
+    }
+
+    private void PreviewTheme(ThemeMode mode)
+    {
+        _themeMode = mode;
+        _palette = ThemeHelper.GetPalette(ThemeHelper.ResolveDark(mode));
+        BackColor = _palette.WindowBg;
+        ForeColor = _palette.Foreground;
+        if (IsHandleCreated)
+        {
+            ThemeHelper.ApplyWindowChrome(Handle, _palette.IsDark);
+        }
+        Invalidate();
+    }
+
+    private void TrySave()
+    {
+        if (!string.IsNullOrEmpty(_pairAGuid) && !string.IsNullOrEmpty(_pairBGuid)
+            && string.Equals(_pairAGuid, _pairBGuid, StringComparison.OrdinalIgnoreCase))
+        {
+            _validationError = "El Adaptador A y el Adaptador B deben ser distintos.";
+            UpdateLayout();
+            Invalidate();
             return;
         }
 
@@ -187,45 +362,459 @@ public sealed class SettingsForm : Form
         Close();
     }
 
-    private static Label MakeLabel(string text, Color color, int topMargin = 0) => new()
+    private void ShowAdapterDropdown(Rectangle anchorRect, bool isSlotA)
     {
-        Text = text,
-        AutoSize = true,
-        ForeColor = color,
-        Margin = new Padding(0, topMargin, 0, 0)
-    };
+        _activeDropMenu?.Dispose();
 
-    private static ComboBox MakeCombo(List<AdapterChoice> choices, string? selectedGuid, ThemePalette palette)
-    {
-        var combo = new ComboBox
+        var renderer = new ThemedMenuRenderer(_palette);
+        var menu = new ContextMenuStrip
         {
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            Dock = DockStyle.Top,
-            Margin = new Padding(0, 4, 0, 0),
-            BackColor = palette.CardBg,
-            ForeColor = palette.Foreground,
-            FlatStyle = FlatStyle.Flat
+            ShowImageMargin = false,
+            ShowCheckMargin = false,
+            Renderer = renderer,
+            BackColor = _palette.WindowBg,
+            ForeColor = _palette.Foreground,
+            Font = _smallFont,
+            Padding = new Padding(0, 4, 0, 4),
+            AutoSize = true,
+            MaximumSize = new Size(anchorRect.Width, S(360))
         };
+        menu.HandleCreated += (_, _) => ThemeHelper.ApplyWindowChrome(menu.Handle, _palette.IsDark);
 
-        foreach (var c in choices)
+        string? currentGuid = isSlotA ? _pairAGuid : _pairBGuid;
+        int itemHeight = S(32);
+
+        foreach (var ad in _adapters)
         {
-            combo.Items.Add(c);
+            bool selected = string.Equals(ad.Guid, currentGuid, StringComparison.OrdinalIgnoreCase);
+            string marker = selected ? "●  " : "    ";
+            string text = $"{marker}[{ad.ShortKindLabel}] {ad.Name} — {ad.Description}";
+            var item = new ToolStripMenuItem(text)
+            {
+                AutoSize = false,
+                Size = new Size(anchorRect.Width - 2, itemHeight),
+                Font = selected ? _buttonBoldFont : _smallFont,
+                Padding = new Padding(8, 0, 8, 0),
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+            string capturedGuid = ad.Guid;
+            item.Click += (_, _) =>
+            {
+                if (isSlotA) _pairAGuid = capturedGuid;
+                else _pairBGuid = capturedGuid;
+                _validationError = string.Empty;
+                UpdateLayout();
+                Invalidate();
+            };
+            menu.Items.Add(item);
         }
 
-        if (!string.IsNullOrEmpty(selectedGuid))
+        menu.PerformLayout();
+        _activeDropMenu = menu;
+
+        Point screenPt = PointToScreen(new Point(anchorRect.Left, anchorRect.Bottom + S(4)));
+        var wa = Screen.FromHandle(Handle).WorkingArea;
+        if (screenPt.Y + menu.PreferredSize.Height > wa.Bottom - S(8))
         {
-            int idx = choices.FindIndex(c => string.Equals(c.Guid, selectedGuid, StringComparison.OrdinalIgnoreCase));
-            if (idx >= 0) combo.SelectedIndex = idx;
+            screenPt = PointToScreen(new Point(anchorRect.Left, Math.Max(wa.Top + S(8), anchorRect.Top - menu.PreferredSize.Height - S(4))));
         }
-        if (combo.SelectedIndex < 0 && combo.Items.Count > 0)
-        {
-            combo.SelectedIndex = 0;
-        }
-        return combo;
+        menu.Show(screenPt);
     }
 
-    private sealed record AdapterChoice(string Guid, string Display)
+    private HitTarget HitTest(Point pt)
     {
-        public override string ToString() => Display;
+        if (_closeRect.Contains(pt)) return HitTarget.Close;
+        if (_dropARect.Contains(pt)) return HitTarget.DropA;
+        if (_dropBRect.Contains(pt)) return HitTarget.DropB;
+        if (_segAutoRect.Contains(pt)) return HitTarget.SegAuto;
+        if (_segDarkRect.Contains(pt)) return HitTarget.SegDark;
+        if (_segLightRect.Contains(pt)) return HitTarget.SegLight;
+        if (_rowMidClickRect.Contains(pt)) return HitTarget.RowMidClick;
+        if (_isElevated && _rowAutoStartRect.Contains(pt)) return HitTarget.RowAutoStart;
+        if (_cancelRect.Contains(pt)) return HitTarget.Cancel;
+        if (_saveRect.Contains(pt)) return HitTarget.Save;
+        return HitTarget.None;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+        g.Clear(_palette.WindowBg);
+
+        using (var border = new Pen(_palette.CardBorder, 1f))
+        {
+            g.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
+        }
+
+        int pad = S(18);
+        int cardPad = S(14);
+
+        // Header
+        int logoSz = S(17);
+        DrawMiniYLogo(g, new RectangleF(pad, pad + (S(30) - logoSz) / 2f, logoSz, logoSz));
+        var titleRect = new Rectangle(pad + logoSz + S(10), pad, Width - pad * 2 - logoSz - S(44), S(30));
+        TextRenderer.DrawText(
+            g,
+            "Configuración",
+            _titleFont,
+            titleRect,
+            _palette.Foreground,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+
+        if (_hover == HitTarget.Close)
+        {
+            using var path = RoundedRect(_closeRect, S(7));
+            using var bg = new SolidBrush(_palette.CardHoverBg);
+            g.FillPath(bg, path);
+        }
+        DrawCloseIcon(g, _closeRect, _hover == HitTarget.Close ? _palette.Foreground : _palette.Muted);
+
+        // Card 1: Par de conmutación
+        DrawSectionCard(g, _pairCardRect);
+        DrawSectionHeading(g, new Rectangle(_pairCardRect.X + cardPad, _pairCardRect.Y + cardPad, _pairCardRect.Width - cardPad * 2, S(18)), "PAR DE CONMUTACIÓN");
+
+        DrawFieldLabel(g, new Rectangle(_dropARect.X, _dropARect.Y - S(22), _dropARect.Width, S(18)), "Adaptador A (izquierdo)");
+        DrawAdapterSelector(g, _dropARect, FindAdapter(_pairAGuid), _hover == HitTarget.DropA, _palette.AccentEthernet);
+
+        DrawFieldLabel(g, new Rectangle(_dropBRect.X, _dropBRect.Y - S(22), _dropBRect.Width, S(18)), "Adaptador B (derecho)");
+        DrawAdapterSelector(g, _dropBRect, FindAdapter(_pairBGuid), _hover == HitTarget.DropB, _palette.AccentWiFi);
+
+        // Card 2: Preferencias
+        DrawSectionCard(g, _prefsCardRect);
+        DrawSectionHeading(g, new Rectangle(_prefsCardRect.X + cardPad, _prefsCardRect.Y + cardPad, _prefsCardRect.Width - cardPad * 2, S(18)), "PREFERENCIAS");
+
+        var themeLabelRect = new Rectangle(_prefsCardRect.X + cardPad, _segTrackRect.Y, _segTrackRect.Left - (_prefsCardRect.X + cardPad) - S(10), _segTrackRect.Height);
+        TextRenderer.DrawText(
+            g,
+            "Tema de la ventana",
+            _valueFont,
+            themeLabelRect,
+            _palette.Foreground,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+
+        DrawSegmentedTheme(g);
+
+        // Toggle rows
+        DrawToggleRow(
+            g,
+            _rowMidClickRect,
+            _switchMidClickRect,
+            "Clic central para conmutar directo",
+            _middleClick,
+            enabled: true,
+            hovered: _hover == HitTarget.RowMidClick);
+
+        using (var div = new Pen(_palette.Divider, 1f))
+        {
+            int dy = _rowMidClickRect.Bottom + S(3);
+            g.DrawLine(div, _rowMidClickRect.Left, dy, _rowMidClickRect.Right, dy);
+        }
+
+        string autoLabel = _isElevated
+            ? "Iniciar con Windows (sin avisos UAC)"
+            : "Iniciar con Windows (requiere admin)";
+        DrawToggleRow(
+            g,
+            _rowAutoStartRect,
+            _switchAutoStartRect,
+            autoLabel,
+            _autoStart,
+            enabled: _isElevated,
+            hovered: _hover == HitTarget.RowAutoStart);
+
+        // Optional validation error
+        if (!string.IsNullOrEmpty(_validationError))
+        {
+            var errRect = new Rectangle(pad, _prefsCardRect.Bottom + S(8), Width - pad * 2, S(18));
+            TextRenderer.DrawText(
+                g,
+                _validationError,
+                _smallFont,
+                errRect,
+                Color.FromArgb(248, 113, 113),
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+
+        // Footer: version label vertically centered with Cancelar / Guardar
+        var verRect = new Rectangle(pad, _cancelRect.Y, _cancelRect.Left - pad - S(12), _cancelRect.Height);
+        TextRenderer.DrawText(
+            g,
+            _versionText,
+            _smallFont,
+            verRect,
+            _palette.Subtle,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+
+        DrawActionButton(g, _cancelRect, "Cancelar", isPrimary: false, hovered: _hover == HitTarget.Cancel);
+        DrawActionButton(g, _saveRect, "Guardar", isPrimary: true, hovered: _hover == HitTarget.Save);
+    }
+
+    private void DrawSectionCard(Graphics g, Rectangle rect)
+    {
+        using var path = RoundedRect(rect, S(11));
+        using var bg = new SolidBrush(_palette.CardBg);
+        using var pen = new Pen(_palette.CardBorder, 1f);
+        g.FillPath(bg, path);
+        g.DrawPath(pen, path);
+    }
+
+    private void DrawSectionHeading(Graphics g, Rectangle rect, string text)
+    {
+        TextRenderer.DrawText(
+            g,
+            text,
+            _sectionFont,
+            rect,
+            _palette.Subtle,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+    }
+
+    private void DrawFieldLabel(Graphics g, Rectangle rect, string text)
+    {
+        TextRenderer.DrawText(
+            g,
+            text,
+            _labelFont,
+            rect,
+            _palette.Muted,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+    }
+
+    private void DrawAdapterSelector(Graphics g, Rectangle rect, NetworkAdapterInfo? adapter, bool hovered, Color accent)
+    {
+        Color bgColor = hovered ? _palette.CardHoverBg : _palette.WindowBg;
+        Color borderColor = hovered ? accent : _palette.CardBorder;
+        using (var path = RoundedRect(rect, S(8)))
+        using (var bg = new SolidBrush(bgColor))
+        using (var pen = new Pen(borderColor, 1f))
+        {
+            g.FillPath(bg, path);
+            g.DrawPath(pen, path);
+        }
+
+        // Accent dot / badge
+        int badgeSize = S(8);
+        using (var dot = new SolidBrush(adapter is not null ? accent : _palette.OffDot))
+        {
+            g.FillEllipse(dot, rect.X + S(12), rect.Y + (rect.Height - badgeSize) / 2, badgeSize, badgeSize);
+        }
+
+        string display = adapter is not null
+            ? $"{adapter.Name}  ·  {adapter.Description}"
+            : "Seleccionar adaptador…";
+
+        var textRect = new Rectangle(rect.X + S(28), rect.Y, rect.Width - S(58), rect.Height);
+        TextRenderer.DrawText(
+            g,
+            display,
+            _valueFont,
+            textRect,
+            adapter is not null ? _palette.Foreground : _palette.Subtle,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+        // Crisp vector chevron
+        float cx = rect.Right - S(16);
+        float cy = rect.Y + rect.Height / 2f;
+        float hw = S(4.2f);
+        float hh = S(2.3f);
+        using var chevPen = new Pen(_palette.Muted, Math.Max(1.3f, S(1.4f)))
+        {
+            StartCap = LineCap.Round,
+            EndCap = LineCap.Round,
+            LineJoin = LineJoin.Round
+        };
+        g.DrawLines(chevPen, new[]
+        {
+            new PointF(cx - hw, cy - hh),
+            new PointF(cx, cy + hh),
+            new PointF(cx + hw, cy - hh)
+        });
+    }
+
+    private void DrawSegmentedTheme(Graphics g)
+    {
+        using (var trackPath = RoundedRect(_segTrackRect, S(8)))
+        using (var trackBg = new SolidBrush(_palette.WindowBg))
+        using (var trackPen = new Pen(_palette.CardBorder, 1f))
+        {
+            g.FillPath(trackBg, trackPath);
+            g.DrawPath(trackPen, trackPath);
+        }
+
+        DrawSegmentItem(g, _segAutoRect, "Auto", _themeMode == ThemeMode.System, _hover == HitTarget.SegAuto);
+        DrawSegmentItem(g, _segDarkRect, "Oscuro", _themeMode == ThemeMode.Dark, _hover == HitTarget.SegDark);
+        DrawSegmentItem(g, _segLightRect, "Claro", _themeMode == ThemeMode.Light, _hover == HitTarget.SegLight);
+    }
+
+    private void DrawSegmentItem(Graphics g, Rectangle rect, string text, bool active, bool hovered)
+    {
+        if (active || hovered)
+        {
+            using var path = RoundedRect(rect, S(6));
+            using var bg = new SolidBrush(active ? _palette.AccentEthernet : _palette.CardHoverBg);
+            g.FillPath(bg, path);
+        }
+
+        TextRenderer.DrawText(
+            g,
+            text,
+            active ? _buttonBoldFont : _smallFont,
+            rect,
+            active ? _palette.ButtonTextOnAccent : _palette.Muted,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+    }
+
+    private void DrawToggleRow(
+        Graphics g,
+        Rectangle rowRect,
+        Rectangle switchRect,
+        string label,
+        bool isChecked,
+        bool enabled,
+        bool hovered)
+    {
+        var labelRect = new Rectangle(rowRect.X, rowRect.Y, switchRect.Left - rowRect.X - S(12), rowRect.Height);
+        TextRenderer.DrawText(
+            g,
+            label,
+            _valueFont,
+            labelRect,
+            enabled ? (hovered ? _palette.Foreground : _palette.Foreground) : _palette.Subtle,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+        // Fluent pill toggle switch
+        int radius = switchRect.Height / 2;
+        Color trackBg = !enabled
+            ? Color.Transparent
+            : isChecked ? _palette.AccentEthernet : Color.Transparent;
+        Color trackBorder = !enabled
+            ? _palette.CardBorder
+            : isChecked ? _palette.AccentEthernet : hovered ? _palette.Foreground : _palette.Muted;
+
+        using (var path = RoundedRect(switchRect, radius))
+        {
+            if (trackBg != Color.Transparent)
+            {
+                using var bg = new SolidBrush(trackBg);
+                g.FillPath(bg, path);
+            }
+            using var pen = new Pen(trackBorder, 1.3f);
+            g.DrawPath(pen, path);
+        }
+
+        int knobSize = switchRect.Height - S(8);
+        int knobY = switchRect.Y + (switchRect.Height - knobSize) / 2;
+        int knobX = isChecked
+            ? switchRect.Right - knobSize - S(4)
+            : switchRect.X + S(4);
+        Color knobColor = !enabled
+            ? _palette.Subtle
+            : isChecked ? _palette.ButtonTextOnAccent : _palette.Muted;
+        using (var knob = new SolidBrush(knobColor))
+        {
+            g.FillEllipse(knob, knobX, knobY, knobSize, knobSize);
+        }
+    }
+
+    private void DrawActionButton(Graphics g, Rectangle rect, string text, bool isPrimary, bool hovered)
+    {
+        Color bg = isPrimary
+            ? (hovered ? ControlPaint.Light(_palette.AccentEthernet, 0.12f) : _palette.AccentEthernet)
+            : (hovered ? _palette.CardHoverBg : _palette.CardBg);
+        Color fg = isPrimary ? _palette.ButtonTextOnAccent : _palette.Foreground;
+
+        using (var path = RoundedRect(rect, S(8)))
+        {
+            using (var bgBrush = new SolidBrush(bg))
+                g.FillPath(bgBrush, path);
+            if (!isPrimary)
+            {
+                using var pen = new Pen(hovered ? _palette.Muted : _palette.CardBorder, 1f);
+                g.DrawPath(pen, path);
+            }
+        }
+
+        TextRenderer.DrawText(
+            g,
+            text,
+            isPrimary ? _buttonBoldFont : _buttonFont,
+            rect,
+            fg,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+    }
+
+    private void DrawMiniYLogo(Graphics g, RectangleF r)
+    {
+        float cx = r.X + r.Width / 2f;
+        float jy = r.Y + r.Height * 0.58f;
+        float lx = r.X + r.Width * 0.22f;
+        float rx = r.X + r.Width * 0.78f;
+        float ny = r.Y + r.Height * 0.22f;
+        float by = r.Y + r.Height * 0.90f;
+        float w = Math.Max(1.6f, r.Width * 0.13f);
+
+        using var pTrunk = new Pen(_palette.Foreground, w) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        using var pLeft = new Pen(_palette.AccentEthernet, w) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        using var pRight = new Pen(_palette.AccentWiFi, w) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        g.DrawLine(pLeft, cx, jy, lx, ny);
+        g.DrawLine(pRight, cx, jy, rx, ny);
+        g.DrawLine(pTrunk, cx, by, cx, jy);
+
+        float nr = w * 1.15f;
+        using var bL = new SolidBrush(_palette.AccentEthernet);
+        using var bR = new SolidBrush(_palette.AccentWiFi);
+        g.FillEllipse(bL, lx - nr, ny - nr, nr * 2, nr * 2);
+        g.FillEllipse(bR, rx - nr, ny - nr, nr * 2, nr * 2);
+    }
+
+    private static void DrawCloseIcon(Graphics g, Rectangle rect, Color color)
+    {
+        float cx = rect.X + rect.Width / 2f;
+        float cy = rect.Y + rect.Height / 2f;
+        float d = rect.Width * 0.18f;
+        using var pen = new Pen(color, Math.Max(1.3f, rect.Width * 0.055f))
+        {
+            StartCap = LineCap.Round,
+            EndCap = LineCap.Round
+        };
+        g.DrawLine(pen, cx - d, cy - d, cx + d, cy + d);
+        g.DrawLine(pen, cx + d, cy - d, cx - d, cy + d);
+    }
+
+    private NetworkAdapterInfo? FindAdapter(string? guid)
+    {
+        if (string.IsNullOrWhiteSpace(guid)) return null;
+        string norm = NetworkService.NormalizeGuid(guid);
+        return _adapters.FirstOrDefault(a => string.Equals(a.Guid, norm, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static GraphicsPath RoundedRect(Rectangle rect, int radius)
+    {
+        var path = new GraphicsPath();
+        int d = Math.Max(2, radius * 2);
+        path.AddArc(rect.X, rect.Y, d, d, 180, 90);
+        path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90);
+        path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90);
+        path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _activeDropMenu?.Dispose();
+            _titleFont?.Dispose();
+            _sectionFont?.Dispose();
+            _labelFont?.Dispose();
+            _valueFont?.Dispose();
+            _smallFont?.Dispose();
+            _buttonFont?.Dispose();
+            _buttonBoldFont?.Dispose();
+        }
+        base.Dispose(disposing);
     }
 }
