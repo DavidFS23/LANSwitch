@@ -85,7 +85,7 @@ public sealed class SettingsForm : Form
         _isElevated = ElevationHelper.IsElevated;
         _initialAutoStart = ElevationHelper.IsAutoStartEnabled();
         _autoStart = _initialAutoStart;
-        _versionText = $"LANSwitch v{Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.6"}";
+        _versionText = $"LANSwitch v{Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0"}";
 
         Text = "Configuración — LANSwitch";
         Icon = appIcon;
